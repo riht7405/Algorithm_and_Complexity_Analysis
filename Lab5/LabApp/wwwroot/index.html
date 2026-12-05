@@ -9,7 +9,6 @@
 <body>
 <header class="topbar">
   <div class="brand">
-    <div class="logo">Г5</div>
     <div class="brandText">
       <h1>Алгоритмы на графах</h1>
       <p>Лабораторная работа №5 · Редактор графов и обходы в ширину и глубину</p>
@@ -35,7 +34,7 @@
         <label class="field">
           <span>Заготовленная таблица</span>
           <select id="presetSelect"></select>
-          <span class="fieldHint">выбор пресета заполняет матрицу и строит граф на поле</span>
+          <span class="fieldHint">Выбор пресета заполняет матрицу и строит граф на поле</span>
         </label>
 
         <div class="field">
@@ -61,21 +60,28 @@
             <button id="dirUndirected" class="seg active">Неориентированный</button>
             <button id="dirDirected" class="seg">Ориентированный</button>
           </div>
-          <span class="fieldHint">в ориентированном графе ребро идёт строго «от → к»;
+          <span class="fieldHint">В ориентированном графе ребро идёт строго «от → к»;
             встречные рёбра A→B и B→A считаются разными</span>
         </div>
 
         <div class="field">
-          <span>Своё: матрица</span>
+          <span>Матрица</span>
           <select id="matrixType">
             <option value="adj">Матрица смежности</option>
             <option value="inc">Матрица инцидентности</option>
           </select>
-          <textarea id="matrixInput" rows="7" spellcheck="false"
-            placeholder="Например:&#10;  A B C&#10;A 0 4 2&#10;B 4 0 0&#10;C 2 0 0"></textarea>
+          <div class="gridToolbar">
+            <button id="gridAddVertex" class="btn mini" title="Добавить вершину: строку и столбец">＋ Вершина</button>
+            <button id="gridDelVertex" class="btn mini" title="Удалить последнюю вершину">− Вершина</button>
+            <button id="gridAddEdge" class="btn mini" title="Добавить столбец-ребро" hidden>＋ Ребро</button>
+            <button id="gridDelEdge" class="btn mini" title="Удалить последний столбец-ребро" hidden>− Ребро</button>
+            <button id="gridExpand" class="btn mini" title="Открыть таблицу в отдельном окне — крупно, без прокруток">⛶ Развернуть</button>
+          </div>
+          <div class="gridWrap" id="gridHost"></div>
           <span class="fieldHint" id="matrixFormatHint"></span>
           <div class="btnRow" style="margin-top:7px">
             <button id="applyMatrixBtn" class="btn primary">Применить матрицу</button>
+            <button id="undoMatrixBtn" class="btn mini" disabled title="Вернуть предыдущее состояние таблицы">↩ Отменить</button>
           </div>
         </div>
 
@@ -145,18 +151,18 @@
           <button id="endBtn" class="btn" title="Сразу показать последний шаг">⇥ В конец</button>
           <button id="backBtn" class="btn" disabled>⏮ Назад</button>
           <button id="resetBtn" class="btn" disabled>↺ Сброс</button>
-          <label class="delayInline"><span>задержка</span>
+          <label class="delayInline"><span>Задержка</span>
             <input type="range" id="delayRange" min="200" max="1500" step="100" value="400">
             <b id="delayVal">400</b>&nbsp;мс
           </label>
         </div>
 
         <div id="legend" class="wLegend" hidden>
-          <span class="chip"><i style="background:#fff;border:2px solid #94a3b8"></i>не посещена</span>
-          <span class="chip"><i style="background:#fef3c7;border:2px solid #d97706"></i>в очереди / в стеке</span>
-          <span class="chip"><i style="background:#0d9488;border:2px solid #0f766e"></i>текущая</span>
-          <span class="chip"><i style="background:#e7f6ef;border:2px solid #059669"></i>посещена</span>
-          <span class="chip"><i style="background:#0d9488;height:3px;border-radius:2px"></i>ребро дерева обхода</span>
+          <span class="chip"><i style="background:#fff;border:2px solid #94a3b8"></i>Не посещена</span>
+          <span class="chip"><i style="background:#fef3c7;border:2px solid #d97706"></i>В очереди / в стеке</span>
+          <span class="chip"><i style="background:#0d9488;border:2px solid #0f766e"></i>Текущая</span>
+          <span class="chip"><i style="background:#e7f6ef;border:2px solid #059669"></i>Посещена</span>
+          <span class="chip"><i style="background:#0d9488;height:3px;border-radius:2px"></i>Ребро дерева обхода</span>
         </div>
 
         <div id="descBox" class="descBox muted">
@@ -166,13 +172,19 @@
 
         <div class="matrixCols">
           <div class="matrixBlock">
-            <h3>Матрица смежности</h3>
-            <p class="mHint">строка — «откуда», столбец — «куда»; 0 — ребра нет. Выбранная вершина подсвечена.</p>
+            <div class="blkHead">
+              <h3>Матрица смежности</h3>
+              <button id="adjExpand" class="btn mini" title="Открыть таблицу в отдельном окне — крупно">⛶ Развернуть</button>
+            </div>
+            <p class="mHint">Строка — «откуда», столбец — «куда»; 0 — ребра нет. Выбранная вершина подсвечена.</p>
             <div class="tableWrap" id="adjTable"></div>
           </div>
           <div class="matrixBlock">
-            <h3>Матрица инцидентности</h3>
-            <p class="mHint" id="incHint">строка — вершина, столбец — ребро.</p>
+            <div class="blkHead">
+              <h3>Матрица инцидентности</h3>
+              <button id="incExpand" class="btn mini" title="Открыть таблицу в отдельном окне — крупно">⛶ Развернуть</button>
+            </div>
+            <p class="mHint" id="incHint">Строки — вершины, столбцы — рёбра.</p>
             <div class="tableWrap" id="incTable"></div>
           </div>
         </div>
@@ -193,7 +205,7 @@
         <label class="field">
           <span>Стартовая вершина</span>
           <select id="startSelect"></select>
-          <span class="fieldHint">если после обхода останутся непосещённые вершины, обход
+          <span class="fieldHint">Если после обхода останутся непосещённые вершины, обход
             продолжится со следующей непосещённой — так видны все компоненты графа</span>
         </label>
 
@@ -216,7 +228,10 @@
           </div>
         </div>
 
-        <h3>Текст шагов</h3>
+        <div class="blkHead">
+          <h3>Текст шагов</h3>
+          <button id="stepDownBtn" class="btn mini" title="Прокрутить список к последнему шагу">Вниз</button>
+        </div>
         <div id="stepList" class="stepList">
           <div class="stepEmpty">Шаги появятся после запуска обхода.</div>
         </div>
@@ -267,6 +282,17 @@
     выполняются на сервере (ASP.NET Core, как в лабораторной №4), браузер отвечает за отрисовку.
     Задания 2–4 будут добавлены позже.</p>
 </footer>
+
+<!-- Отдельное окно для «Развернуть»: таблица открывается крупно, без прокруток страницы -->
+<div id="modalBack" class="modalBack" hidden>
+  <div class="modalCard">
+    <div class="modalHead">
+      <h3 id="modalTitle"></h3>
+      <button id="modalClose" class="btn mini">✕ Закрыть</button>
+    </div>
+    <div id="modalBody"></div>
+  </div>
+</div>
 
 <script src="app.js"></script>
 <script src="graphtab.js"></script>

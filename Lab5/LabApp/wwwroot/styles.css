@@ -56,15 +56,6 @@ button { font: inherit; color: inherit; }
 
 .brand { display: flex; align-items: center; gap: 12px; padding-bottom: 12px; }
 
-.logo {
-  width: 42px; height: 42px; flex: none;
-  border-radius: 10px;
-  background: linear-gradient(135deg, #14b8a6, #0284c7);
-  display: grid; place-items: center;
-  font-weight: 800; font-size: 16px; color: #fff;
-  letter-spacing: .5px;
-}
-
 .brandText h1 { font-size: clamp(16px, 2.4vw, 20px); color: #fff; }
 .brandText p { margin: 2px 0 0; font-size: 12.5px; color: #8ea0b8; }
 
@@ -364,3 +355,75 @@ table.matrix td.wgt { font-weight: 700; }
 
 /* Подписи переключателей в панелях чуть компактнее — чтобы «Ориентированный» не обрезался */
 .field .segmented .seg { font-size: 11.5px; padding: 6px 5px; }
+
+/* ---------- Редактор матрицы: таблица из ячеек ---------- */
+
+.gridToolbar { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+
+.gridWrap {
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: #fbfdfe;
+  overflow: auto;
+  max-height: 320px;
+}
+.gridWrap .gridEmpty { margin: 0; padding: 16px 12px; color: var(--muted); font-size: 12.5px; }
+
+table.gridEdit { border-collapse: separate; border-spacing: 3px; }
+table.gridEdit th, table.gridEdit td { padding: 0; border: 0; background: transparent; }
+table.gridEdit th.corner {
+  font-size: 10px; font-weight: 700; color: var(--muted);
+  text-align: center; padding: 4px 6px; white-space: nowrap;
+}
+table.gridEdit .cellLbl {
+  width: 74px;
+  padding: 4px 6px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  font-size: 12px; font-weight: 600;
+  background: #f1f6f9;
+  text-align: center;
+}
+table.gridEdit .cellNum {
+  width: 48px;
+  padding: 4px 2px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  font-family: var(--mono); font-size: 12.5px;
+  text-align: center;
+  background: #fff;
+}
+table.gridEdit .cellNum:focus, table.gridEdit .cellLbl:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent-soft);
+}
+table.gridEdit .cellNum.zero { color: #b6c2cf; }
+table.gridEdit td.diag .cellNum { background: #f1f6f9; color: #b6c2cf; }
+
+/* ---------- Заголовки блоков с кнопкой справа ---------- */
+
+.blkHead { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0 0 10px; }
+.blkHead h3 { margin: 0; }
+.blkHead .btn { flex: none; }
+
+/* ---------- Отдельное окно «Развернуть» ---------- */
+
+.modalBack {
+  position: fixed; inset: 0; z-index: 60;
+  background: rgba(15, 23, 42, .45);
+  display: flex; align-items: center; justify-content: center;
+  padding: clamp(10px, 3vw, 32px);
+}
+.modalCard {
+  background: var(--card);
+  border-radius: 14px;
+  box-shadow: 0 18px 60px rgba(15, 23, 42, .35);
+  width: min(1200px, 100%);
+  max-height: 92vh;
+  display: flex; flex-direction: column;
+  padding: clamp(12px, 2vw, 18px);
+}
+.modalHead { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px; }
+.modalHead h3 { margin: 0; font-size: 15px; }
+.modalBody { overflow: auto; }
+.modalBody .gridWrap { max-height: none; }

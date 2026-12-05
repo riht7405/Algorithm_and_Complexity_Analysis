@@ -71,8 +71,8 @@ const GraphTab = (() => {
     resetSession();
     saveState();
     renderAll();
-    const ta = byId('matrixInput');
-    if (!opts.keepMatrixInput && document.activeElement !== ta) ta.value = view.matrixText;
+    setDirectedUI(S.graph.directed);
+    syncGridFromGraph();
     if (!opts.silent) {
       let msg = view.message || '';
       if (view.warnings && view.warnings.length) msg += (msg ? ' ' : '') + view.warnings.join(' ');
@@ -85,6 +85,302 @@ const GraphTab = (() => {
     if (S.session && S.session.timer) clearTimeout(S.session.timer);
     S.session = null;
   }
+
+  /* ---------- Редактор матрицы: таблица из ячеек ---------- */
+
+  const Grid = {
+    rowLabels: [],
+    colLabels: [],
+    cells: [[]]           // строки × столбцы, значения — строки (пусто = 0)
+  };
+
+  const GridHistory = {
+    stack: [],
+    sync() { byId('undoMatrixBtn').disabled = this.stack.length === 0; },
+    push(state) {
+      this.stack.push(JSON.stringify(state));
+      if (this.stack.length > 40) this.stack.shift();
+      this.sync();
+    },
+    pop() {
+      const s = this.stack.pop();
+      this.sync();
+      return s ? JSON.parse(s) : null;
+    }
+  };
+
+  function gridSnapshot() {
+    return {
+      type: byId('matrixType').value,
+      rowLabels: Grid.rowLabels.slice(),
+      colLabels: Grid.colLabels.slice(),
+      cells: Grid.cells.map(r => r.slice())
+    };
+  }
+
+  /** Снимок сетки с явным типом — чтобы «Отменить» возвращало и тип селекта. */
+  function snapshotWith(type) {
+    return {
+      type,
+      rowLabels: Grid.rowLabels.slice(),
+      colLabels: Grid.colLabels.slice(),
+      cells: Grid.cells.map(r => r.slice())
+    };
+  }
+
+  function gridContentKey() {
+    return JSON.stringify([byId('matrixType').value, Grid.rowLabels, Grid.colLabels, Grid.cells]);
+  }
+
+  /** Ключ содержимого сетки для заданного типа (для сравнения «грязная ли сетка»). */
+  function gridKeyWithType(type) {
+    return JSON.stringify([type, Grid.rowLabels, Grid.colLabels, Grid.cells]);
+  }
+
+  /** Ключ матрицы текущего графа для заданного типа. */
+  function graphMatrixKey(type) {
+    const m = type === 'adj' ? S.adj : S.inc;
+    return JSON.stringify([type, m.rows, m.cols, m.data.map(row => row.map(String))]);
+  }
+
+  /** Синхронизировать сетку с текущим графом (по выбранному типу матрицы).
+      Предыдущее состояние попадает в историю «Отменить». */
+  function syncGridFromGraph(pushState) {
+    const type = byId('matrixType').value;
+    const m = type === 'adj' ? S.adj : S.inc;
+    const next = {
+      rowLabels: m.rows.slice(),
+      colLabels: m.cols.slice(),
+      cells: m.data.map(row => row.map(String))
+    };
+    const before = pushState || gridSnapshot();
+    const changed = gridContentKey() !== JSON.stringify([type, next.rowLabels, next.colLabels, next.cells]);
+    if (changed) GridHistory.push(before);
+    Grid.rowLabels = next.rowLabels;
+    Grid.colLabels = next.colLabels;
+    Grid.cells = next.cells;
+    renderGrid();
+  }
+
+  function gridNextVertexName() {
+    let max = 0;
+    for (const nm of Grid.rowLabels) {
+      const t = String(nm).trim();
+      if (/^[0-9]+$/.test(t)) {
+        const v = parseInt(t, 10);
+        if (v > max) max = v;
+      }
+    }
+    return String(max + 1);
+  }
+
+  function gridAddVertex() {
+    const name = gridNextVertexName();
+    if (byId('matrixType').value === 'adj') {
+      // смежность — квадратная: новая вершина это строка И столбец
+      Grid.rowLabels.push(name);
+      Grid.colLabels.push(name);
+      Grid.cells.forEach(row => row.push('0'));
+      Grid.cells.push(Grid.colLabels.map(() => '0'));
+    } else {
+      Grid.rowLabels.push(name);
+      Grid.cells.push(Grid.colLabels.map(() => '0'));
+    }
+    renderGrid();
+  }
+
+  function gridDelVertex() {
+    if (!Grid.rowLabels.length) return;
+    Grid.rowLabels.pop();
+    Grid.cells.pop();
+    if (byId('matrixType').value === 'adj') {
+      Grid.colLabels.pop();
+      Grid.cells.forEach(row => row.pop());
+    }
+    renderGrid();
+  }
+
+  function gridAddEdge() {
+    Grid.colLabels.push('e' + (Grid.colLabels.length + 1));
+    Grid.cells.forEach((row, r) => row.push(r < 2 ? '1' : '0'));
+    renderGrid();
+  }
+
+  function gridDelEdge() {
+    if (!Grid.colLabels.length) return;
+    Grid.colLabels.pop();
+    Grid.cells.forEach(row => row.pop());
+    renderGrid();
+  }
+
+  function renderGrid() {
+    const host = byId('gridHost');
+    const type = byId('matrixType').value;
+    const nR = Grid.rowLabels.length, nC = Grid.colLabels.length;
+    host.innerHTML = '';
+    if (nR === 0 && nC === 0) {
+      const p = document.createElement('p');
+      p.className = 'gridEmpty';
+      p.textContent = 'Пусто — добавьте вершину кнопкой «＋ Вершина»';
+      host.appendChild(p);
+      return;
+    }
+    const table = document.createElement('table');
+    table.className = 'gridEdit';
+    table.id = 'gridTable';
+    const headRow = table.createTHead().insertRow();
+    const corner = document.createElement('th');
+    corner.className = 'corner';
+    corner.textContent = type === 'adj' ? 'из \\ в' : 'вершина \\ ребро';
+    headRow.appendChild(corner);
+    for (let c = 0; c < nC; c++) {
+      const th = document.createElement('th');
+      const inp = document.createElement('input');
+      inp.type = 'text';
+      inp.className = 'cellLbl';
+      inp.maxLength = 12;
+      inp.value = Grid.colLabels[c];
+      inp.dataset.c = c;
+      inp.dataset.kind = 'col';
+      th.appendChild(inp);
+      headRow.appendChild(th);
+    }
+    const body = table.createTBody();
+    for (let r = 0; r < nR; r++) {
+      const row = body.insertRow();
+      const th = document.createElement('th');
+      const lbl = document.createElement('input');
+      lbl.type = 'text';
+      lbl.className = 'cellLbl';
+      lbl.maxLength = 12;
+      lbl.value = Grid.rowLabels[r];
+      lbl.dataset.r = r;
+      lbl.dataset.kind = 'row';
+      th.appendChild(lbl);
+      row.appendChild(th);
+      for (let c = 0; c < nC; c++) {
+        const td = row.insertCell();
+        const inp = document.createElement('input');
+        inp.type = 'text';
+        inp.inputMode = 'numeric';
+        inp.className = 'cellNum';
+        inp.value = Grid.cells[r][c];
+        inp.dataset.r = r;
+        inp.dataset.c = c;
+        if (type === 'adj' && r === c) {
+          td.className = 'diag';
+          inp.title = 'Петля не поддерживается — на диагонали должен быть 0';
+        }
+        if (inp.value.trim() === '' || inp.value.trim() === '0') inp.classList.add('zero');
+        td.appendChild(inp);
+      }
+    }
+    host.appendChild(table);
+  }
+
+  function wireGrid() {
+    byId('gridHost').addEventListener('input', ev => {
+      const t = ev.target;
+      if (t.classList.contains('cellLbl')) {
+        t.value = t.value.replace(/\s+/g, ''); // имена без пробелов — их режет парсер таблиц
+        if (t.dataset.kind === 'col') Grid.colLabels[Number(t.dataset.c)] = t.value;
+        else Grid.rowLabels[Number(t.dataset.r)] = t.value;
+        return;
+      }
+      if (t.classList.contains('cellNum')) {
+        Grid.cells[Number(t.dataset.r)][Number(t.dataset.c)] = t.value;
+        t.classList.toggle('zero', t.value.trim() === '' || t.value.trim() === '0');
+      }
+    });
+    byId('gridAddVertex').addEventListener('click', gridAddVertex);
+    byId('gridDelVertex').addEventListener('click', gridDelVertex);
+    byId('gridAddEdge').addEventListener('click', gridAddEdge);
+    byId('gridDelEdge').addEventListener('click', gridDelEdge);
+  }
+
+  function updateGridToolbar() {
+    const inc = byId('matrixType').value === 'inc';
+    byId('gridAddEdge').hidden = !inc;
+    byId('gridDelEdge').hidden = !inc;
+  }
+
+  /** Текст матрицы из ячеек — для отправки на сервер (пустая клетка = 0). */
+  function gridToText() {
+    const val = v => { const t = String(v).trim(); return t === '' ? '0' : t; };
+    const lbl = v => String(v).trim();
+    const lines = [];
+    if (Grid.colLabels.length)
+      lines.push(Grid.colLabels.map(lbl).join(' '));
+    for (let r = 0; r < Grid.rowLabels.length; r++)
+      lines.push(lbl(Grid.rowLabels[r]) + ' ' + Grid.cells[r].map(val).join(' '));
+    return lines.join('\n');
+  }
+
+  /** Применить матрицу из сетки. quiet — без тоста об успехе (например, при смене типа). */
+  async function applyGridMatrix(opts) {
+    opts = opts || {};
+    const type = byId('matrixType').value;
+    const text = gridToText();
+    try {
+      const view = await App.api('/api/graphs/apply', { text, type });
+      S.sel = null;
+      S.presetChoice = '';
+      byId('presetSelect').value = '';
+      App.hideMatrixErrors();
+      applyView(view, { silent: true });
+      if (!opts.quiet) {
+        const w = (view.warnings || []).join(' ');
+        App.toast(view.message + (w ? ' ' + w : ''));
+      }
+      return true;
+    } catch (err) {
+      if (err.errors) {
+        App.showMatrixErrors('В матрице найдены ошибки:', err.errors);
+        App.toast('Матрица не применена — исправь ошибки в таблице', true);
+      } else {
+        App.toast(err.message, true);
+      }
+      return false;
+    }
+  }
+
+  function undoGrid() {
+    const st = GridHistory.pop();
+    if (!st) return;
+    byId('matrixType').value = st.type;
+    updateMatrixHints();
+    updateGridToolbar();
+    Grid.rowLabels = st.rowLabels.slice();
+    Grid.colLabels = st.colLabels.slice();
+    Grid.cells = st.cells.map(r => r.slice());
+    renderGrid();
+    App.hideMatrixErrors();
+  }
+
+  /* ---------- Отдельное окно «Развернуть» ---------- */
+
+  const Modal = {
+    isOpen: false,
+    _home: null, _next: null, _node: null,
+    open(title, node) {
+      if (this.isOpen) this.close();
+      this._home = node.parentNode;
+      this._next = node.nextSibling;
+      this._node = node;
+      byId('modalTitle').textContent = title;
+      byId('modalBody').innerHTML = '';
+      byId('modalBody').appendChild(node);
+      byId('modalBack').hidden = false;
+      this.isOpen = true;
+    },
+    close() {
+      if (!this.isOpen) return;
+      byId('modalBack').hidden = true;
+      if (this._home && this._node) this._home.insertBefore(this._node, this._next);
+      this.isOpen = false;
+      this._node = null;
+    }
+  };
 
   /* ---------- Черновик в браузере ---------- */
 
@@ -478,7 +774,7 @@ const GraphTab = (() => {
       const empty = '<p class="mHint" style="padding:10px">Граф пуст — матрицы появятся, когда будут вершины.</p>';
       adjWrap.innerHTML = empty;
       incWrap.innerHTML = empty;
-      byId('incHint').textContent = 'строка — вершина, столбец — ребро.';
+      byId('incHint').textContent = 'Строки — вершины, столбцы — рёбра.';
       return;
     }
 
@@ -516,8 +812,8 @@ const GraphTab = (() => {
     const im = S.inc;
     const incHint = byId('incHint');
     incHint.textContent = S.graph.directed
-      ? 'строка — вершина, столбец — ребро; 1 — ребро выходит из вершины, −1 — входит в неё.'
-      : 'строка — вершина, столбец — ребро; 1 — вершина — конец ребра.';
+      ? 'Строки — вершины, столбцы — рёбра; 1 — ребро выходит из вершины, −1 — входит в неё.'
+      : 'Строки — вершины, столбцы — рёбра; 1 — вершина — конец ребра.';
     if (!S.graph.edges.length) {
       incWrap.innerHTML = '<p class="mHint" style="padding:10px">В графе нет рёбер — столбцов не будет.</p>';
       return;
@@ -566,7 +862,7 @@ const GraphTab = (() => {
     sel.innerHTML = '';
     if (!S.graph.nodes.length) {
       const o = document.createElement('option');
-      o.textContent = 'граф пуст';
+      o.textContent = 'Граф пуст';
       o.value = '';
       sel.appendChild(o);
       sel.disabled = true;
@@ -637,9 +933,11 @@ const GraphTab = (() => {
       desc.textContent = 'Выбери алгоритм и стартовую вершину справа, затем нажми «Запустить обход» — покажу ' +
         'процесс по шагам: какая вершина обрабатывается, куда идём и что попадает в очередь или стек.';
       list.innerHTML = '<div class="stepEmpty">Шаги появятся после запуска обхода.</div>';
+      list.scrollTop = 0;
       playBtn.textContent = '▶ Запустить обход';
       playBtn.disabled = !S.graph || !S.graph.nodes.length;
-      stepBtn.disabled = endBtn.disabled = true;
+      // «Шаг» и «В конец» работают и до запуска: первый щелчок просто показывает первый шаг
+      stepBtn.disabled = endBtn.disabled = !S.graph || !S.graph.nodes.length;
       backBtn.disabled = resetBtn.disabled = true;
       byId('legend').hidden = true;
       renderStateRows(null);
@@ -671,9 +969,16 @@ const GraphTab = (() => {
       list.appendChild(item);
     });
     const cur = list.querySelector('.stepItem.current');
-    if (cur) cur.scrollIntoView({ block: 'nearest' });
+    // Прокрутка только внутри списка: сама страница не «прыгает» к шагам.
+    // К последнему шагу список прокручивает кнопка «Вниз» рядом с заголовком.
+    void cur;
 
     renderStateRows(step);
+  }
+
+  function scrollStepListToBottom() {
+    const list = byId('stepList');
+    list.scrollTo({ top: list.scrollHeight, behavior: 'smooth' });
   }
 
   function chipRow(container, values, headIndex) {
@@ -720,10 +1025,6 @@ const GraphTab = (() => {
   async function populatePresets() {
     const sel = byId('presetSelect');
     sel.innerHTML = '';
-    const o0 = document.createElement('option');
-    o0.value = '';
-    o0.textContent = '— выбери заготовку —';
-    sel.appendChild(o0);
     try {
       S.presets = await App.api('/api/graphs');
       S.presets.forEach(p => {
@@ -734,7 +1035,7 @@ const GraphTab = (() => {
       });
     } catch (e) {
       const o = document.createElement('option');
-      o.textContent = 'список недоступен';
+      o.textContent = 'Список недоступен';
       o.value = '';
       sel.appendChild(o);
     }
@@ -750,11 +1051,13 @@ const GraphTab = (() => {
       S.presetChoice = fileName;
       byId('presetSelect').value = fileName;
       byId('matrixType').value = view.type === 'inc' ? 'inc' : 'adj';
-      byId('matrixInput').value = view.matrixText;
+      resetSession(); // шаги старого графа больше не имеют смысла
       setDirectedUI(S.graph.directed);
       updateMatrixHints();
+      updateGridToolbar();
       App.hideMatrixErrors();
       renderAll();
+      syncGridFromGraph();
       saveState();
       if (!silent) App.toast(view.message);
     } catch (err) {
@@ -777,42 +1080,13 @@ const GraphTab = (() => {
 
   function updateMatrixHints() {
     const type = byId('matrixType').value;
-    const ta = byId('matrixInput');
     const hint = byId('matrixFormatHint');
     if (type === 'adj') {
-      hint.textContent = 'Целые числа, разделённые пробелом, запятой или «;»; 0 — ребра нет, остальное — вес. ' +
-        'Можно добавить строку-заголовок и метки строк. Симметричная матрица = неориентированный граф.';
-      ta.placeholder = 'Например:\n  A B C\nA 0 4 2\nB 4 0 0\nC 2 0 0';
+      hint.textContent = 'Клетка на пересечении строки и столбца — вес ребра; 0 или пусто — ребра нет. ' +
+        'Симметричная таблица — неориентированный граф, несимметричная — ориентированный.';
     } else {
-      hint.textContent = 'Строки — вершины, столбцы — рёбра. Неориентированный граф: в столбце две «1». ' +
-        'Ориентированный: «1» — исток, «−1» — сток. Веса инцидентность не передаёт — рёбра получат вес 1.';
-      ta.placeholder = 'Например (2 ребра: A–B, B–C):\n  e1 e2\nA 1 0\nB 1 1\nC 0 1';
-    }
-  }
-
-  async function applyMatrixInput() {
-    const type = byId('matrixType').value;
-    const text = byId('matrixInput').value;
-    try {
-      const view = await App.api('/api/graphs/apply', { text, type });
-      S.sel = null;
-      S.presetChoice = '';
-      byId('presetSelect').value = '';
-      byId('matrixType').value = type;
-      byId('matrixInput').value = text;
-      setDirectedUI(view.graph.directed);
-      updateMatrixHints();
-      App.hideMatrixErrors();
-      applyView(view, { keepMatrixInput: true, silent: true }); // только что применили свою матрицу — не перезаписываем ввод
-      const w = (view.warnings || []).join(' ');
-      App.toast(view.message + (w ? ' ' + w : ''));
-    } catch (err) {
-      if (err.errors) {
-        App.showMatrixErrors('В матрице найдены ошибки:', err.errors);
-        App.toast('Матрица не применена — исправь ошибки в таблице', true);
-      } else {
-        App.toast(err.message, true);
-      }
+      hint.textContent = 'Строки — вершины, столбцы — рёбра. Неориентированный граф: в столбце две «1»; ' +
+        'ориентированный: «1» — исток и «−1» — сток. Веса инцидентность не передаёт — рёбра получат вес 1.';
     }
   }
 
@@ -823,11 +1097,11 @@ const GraphTab = (() => {
       S.presetChoice = '';
       byId('presetSelect').value = '';
       byId('matrixType').value = view.type === 'inc' ? 'inc' : 'adj';
-      byId('matrixInput').value = view.matrixText;
       setDirectedUI(view.graph.directed);
       updateMatrixHints();
+      updateGridToolbar();
       App.hideMatrixErrors();
-      applyView(view);
+      applyView(view); // applyView сам синхронизирует сетку
     } catch (err) {
       if (err.errors) {
         App.showMatrixErrors('Файл не распознан ни как граф, ни как матрица:', err.errors);
@@ -851,6 +1125,18 @@ const GraphTab = (() => {
 
   async function init() {
     updateMatrixHints();
+    updateGridToolbar();
+    wireGrid();
+
+    // Отдельное окно «Развернуть»
+    byId('gridExpand').addEventListener('click', () => Modal.open('Матрица: редактор', byId('gridHost')));
+    byId('adjExpand').addEventListener('click', () => Modal.open('Матрица смежности графа', byId('adjTable')));
+    byId('incExpand').addEventListener('click', () => Modal.open('Матрица инцидентности графа', byId('incTable')));
+    byId('modalClose').addEventListener('click', () => Modal.close());
+    byId('modalBack').addEventListener('pointerdown', ev => { if (ev.target === byId('modalBack')) Modal.close(); });
+    document.addEventListener('keydown', ev => {
+      if (ev.key === 'Escape' && Modal.isOpen) { ev.stopPropagation(); Modal.close(); }
+    }, true);
 
     // Режимы
     document.querySelectorAll('#modeSwitch .seg').forEach(b => b.addEventListener('click', () => setMode(b.dataset.mode)));
@@ -912,8 +1198,23 @@ const GraphTab = (() => {
     byId('presetSelect').addEventListener('change', ev => { if (ev.target.value) loadPreset(ev.target.value); });
 
     // Матрица
-    byId('matrixType').addEventListener('change', () => { updateMatrixHints(); });
-    byId('applyMatrixBtn').addEventListener('click', applyMatrixInput);
+    byId('matrixType').addEventListener('change', async () => {
+      const newType = byId('matrixType').value;
+      const oldType = newType === 'adj' ? 'inc' : 'adj';
+      updateMatrixHints();
+      updateGridToolbar();
+      if (gridKeyWithType(oldType) === graphMatrixKey(oldType)) {
+        // Сетку не редактировали — просто показать матрицу графа в новом типе.
+        syncGridFromGraph(snapshotWith(oldType));
+        return;
+      }
+      // Сетку редактировали: применить её как новый тип — если ошибок нет.
+      GridHistory.push(snapshotWith(oldType));
+      const ok = await applyGridMatrix({ quiet: true });
+      if (ok) { GridHistory.stack.pop(); GridHistory.sync(); }
+    });
+    byId('applyMatrixBtn').addEventListener('click', () => applyGridMatrix());
+    byId('undoMatrixBtn').addEventListener('click', undoGrid);
 
     // Файлы
     byId('saveJsonBtn').addEventListener('click', async () => {
@@ -994,6 +1295,7 @@ const GraphTab = (() => {
       setPlaying(false);
       s.idx = s.steps.length - 1;
       renderSessionUI(); renderCanvas();
+      scrollStepListToBottom();
     });
     byId('backBtn').addEventListener('click', () => {
       const s = S.session;
@@ -1002,6 +1304,7 @@ const GraphTab = (() => {
       if (s.idx > 0) { s.idx--; renderSessionUI(); renderCanvas(); }
     });
     byId('resetBtn').addEventListener('click', () => { resetSession(); renderAll(); });
+    byId('stepDownBtn').addEventListener('click', scrollStepListToBottom);
     byId('delayRange').addEventListener('input', ev => { S.delay = parseInt(ev.target.value, 10); byId('delayVal').textContent = S.delay; });
 
     // Стартовый граф: из черновика браузера или первый пресет
@@ -1013,9 +1316,9 @@ const GraphTab = (() => {
         S.graph = view.graph;
         S.adj = view.adj;
         S.inc = view.inc;
-        byId('matrixInput').value = view.matrixText;
         setDirectedUI(S.graph.directed);
         renderAll();
+        syncGridFromGraph();
         return;
       } catch (e) { /* черновик повреждён — загрузим пресет */ }
     }
