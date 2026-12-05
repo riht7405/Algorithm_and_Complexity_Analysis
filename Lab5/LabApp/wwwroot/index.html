@@ -1,0 +1,274 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Лабораторная работа №5 — Алгоритмы на графах</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">
+    <div class="logo">Г5</div>
+    <div class="brandText">
+      <h1>Алгоритмы на графах</h1>
+      <p>Лабораторная работа №5 · Редактор графов и обходы в ширину и глубину</p>
+    </div>
+  </div>
+  <nav class="tabs" id="tabs">
+    <button class="tab active" data-tab="task1">Задание 1</button>
+    <button class="tab soon" data-tab="task2" title="Максимальный поток — будет реализовано позже">Задание 2<small>позже</small></button>
+    <button class="tab soon" data-tab="task3" title="Минимальное остовное дерево — будет реализовано позже">Задание 3<small>позже</small></button>
+    <button class="tab soon" data-tab="task4" title="Кратчайший путь — будет реализовано позже">Задание 4<small>позже</small></button>
+  </nav>
+</header>
+
+<main>
+  <!-- ============ Задание 1: редактор графов + BFS/DFS ============ -->
+  <section class="tabPage active" id="tab-task1">
+    <div class="layout">
+
+      <!-- Левая колонка: источник графа -->
+      <aside class="panel">
+        <h2>Граф</h2>
+
+        <label class="field">
+          <span>Заготовленная таблица</span>
+          <select id="presetSelect"></select>
+          <span class="fieldHint">выбор пресета заполняет матрицу и строит граф на поле</span>
+        </label>
+
+        <div class="field">
+          <span>Сохранение и загрузка</span>
+          <div class="btnRow" style="margin-bottom:7px">
+            <button id="saveJsonBtn" class="btn mini" title="Сохранить граф в JSON-файл (с координатами и весами)">⬇ Граф (JSON)</button>
+          </div>
+          <div class="btnRow" style="margin-bottom:7px">
+            <button id="saveAdjCsvBtn" class="btn mini" title="Скачать матрицу смежности в CSV">⬇ Смежность (CSV)</button>
+            <button id="saveIncCsvBtn" class="btn mini" title="Скачать матрицу инцидентности в CSV">⬇ Инцидентность (CSV)</button>
+          </div>
+          <div class="btnRow">
+            <button id="loadFileBtn" class="btn mini">⬆ Загрузить из файла</button>
+            <input type="file" id="fileInput" accept=".json,.csv,.txt" hidden>
+          </div>
+          <span class="fieldHint">JSON — сам граф; CSV/TXT — матрица смежности или инцидентности,
+            тип определяется автоматически</span>
+        </div>
+
+        <div class="field">
+          <span>Тип графа</span>
+          <div class="segmented">
+            <button id="dirUndirected" class="seg active">Неориентированный</button>
+            <button id="dirDirected" class="seg">Ориентированный</button>
+          </div>
+          <span class="fieldHint">в ориентированном графе ребро идёт строго «от → к»;
+            встречные рёбра A→B и B→A считаются разными</span>
+        </div>
+
+        <div class="field">
+          <span>Своё: матрица</span>
+          <select id="matrixType">
+            <option value="adj">Матрица смежности</option>
+            <option value="inc">Матрица инцидентности</option>
+          </select>
+          <textarea id="matrixInput" rows="7" spellcheck="false"
+            placeholder="Например:&#10;  A B C&#10;A 0 4 2&#10;B 4 0 0&#10;C 2 0 0"></textarea>
+          <span class="fieldHint" id="matrixFormatHint"></span>
+          <div class="btnRow" style="margin-top:7px">
+            <button id="applyMatrixBtn" class="btn primary">Применить матрицу</button>
+          </div>
+        </div>
+
+        <div id="matrixErrorBox" class="errorBox" hidden></div>
+
+        <div class="btnRow" style="margin-top:10px">
+          <button id="clearGraphBtn" class="btn danger mini">✕ Очистить граф</button>
+        </div>
+      </aside>
+
+      <!-- Центр: канвас и воспроизведение -->
+      <section class="panel stageWrap">
+        <div id="toast" class="toast"></div>
+
+        <div class="toolbar">
+          <div class="segmented" id="modeSwitch">
+            <button class="seg active" data-mode="select" title="Выбирать элементы, перемещать вершины">✎ Выбор</button>
+            <button class="seg" data-mode="addNode" title="Щёлкнуть по полю — появится вершина">＋ Вершина</button>
+            <button class="seg" data-mode="addEdge" title="Щёлкнуть по вершине-истоку, затем по вершине-приёмнику">＋ Ребро</button>
+          </div>
+          <div class="spacer"></div>
+          <div class="toolbarHint" id="modeHint">Перетаскивай вершины мышью, <b>двойной щелчок</b> по полю — новая вершина</div>
+        </div>
+
+        <div id="selBar" class="selBar" hidden>
+          <div class="selTitle" id="selTitle">Выбрано:</div>
+          <label id="selNameField" hidden>Имя <input type="text" id="selName" maxlength="12"></label>
+          <label id="selWeightField" hidden>Вес <input type="number" id="selWeight" min="1" max="999" step="1"></label>
+          <button id="selFlipBtn" class="btn" hidden title="Поменять направление ребра на противоположное">⇄ Развернуть</button>
+          <button id="selDeleteBtn" class="btn danger">Удалить</button>
+          <button id="selCascadeBtn" class="btn danger" title="Удалить элемент вместе с «висящей» на нём частью графа">Удалить с потомками</button>
+          <div class="selHint" id="selHint"></div>
+        </div>
+
+        <div class="svgWrap">
+          <svg id="canvas" viewBox="0 0 1000 620" xmlns="http://www.w3.org/2000/svg">
+            <defs>
+              <pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse">
+                <path d="M 40 0 L 0 0 0 40" fill="none" stroke="#eef3f8" stroke-width="1"/>
+              </pattern>
+              <marker id="arrow-gray" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                <path d="M 0 0 L 10 5 L 0 10 z" fill="#a9b7c6"/>
+              </marker>
+              <marker id="arrow-teal" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                <path d="M 0 0 L 10 5 L 0 10 z" fill="#0d9488"/>
+              </marker>
+              <marker id="arrow-red" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                <path d="M 0 0 L 10 5 L 0 10 z" fill="#dc2626"/>
+              </marker>
+            </defs>
+            <rect x="0" y="0" width="1000" height="620" fill="url(#grid)"/>
+            <g id="gEdges"></g>
+            <g id="gPreview"></g>
+            <g id="gNodes"></g>
+            <text id="emptyHint" class="emptyCanvasHint" x="500" y="300">Поле пусто — выбери пресет слева, загрузи файл или добавь вершины двойным щелчком</text>
+          </svg>
+        </div>
+
+        <div class="stageHead">
+          <div class="progressWrap"><div id="progressBar"></div></div>
+          <div id="stepCounter" class="stepCounter">шаг 0 / 0</div>
+        </div>
+
+        <div class="playbackBar">
+          <button id="playBtn" class="btn primary">▶ Запустить обход</button>
+          <button id="stepBtn" class="btn">Шаг ⏭</button>
+          <button id="endBtn" class="btn" title="Сразу показать последний шаг">⇥ В конец</button>
+          <button id="backBtn" class="btn" disabled>⏮ Назад</button>
+          <button id="resetBtn" class="btn" disabled>↺ Сброс</button>
+          <label class="delayInline"><span>задержка</span>
+            <input type="range" id="delayRange" min="200" max="1500" step="100" value="400">
+            <b id="delayVal">400</b>&nbsp;мс
+          </label>
+        </div>
+
+        <div id="legend" class="wLegend" hidden>
+          <span class="chip"><i style="background:#fff;border:2px solid #94a3b8"></i>не посещена</span>
+          <span class="chip"><i style="background:#fef3c7;border:2px solid #d97706"></i>в очереди / в стеке</span>
+          <span class="chip"><i style="background:#0d9488;border:2px solid #0f766e"></i>текущая</span>
+          <span class="chip"><i style="background:#e7f6ef;border:2px solid #059669"></i>посещена</span>
+          <span class="chip"><i style="background:#0d9488;height:3px;border-radius:2px"></i>ребро дерева обхода</span>
+        </div>
+
+        <div id="descBox" class="descBox muted">
+          Выбери алгоритм и стартовую вершину справа, затем нажми «Запустить обход» — покажу
+          процесс по шагам: какая вершина обрабатывается, куда идём и что попадает в очередь или стек.
+        </div>
+
+        <div class="matrixCols">
+          <div class="matrixBlock">
+            <h3>Матрица смежности</h3>
+            <p class="mHint">строка — «откуда», столбец — «куда»; 0 — ребра нет. Выбранная вершина подсвечена.</p>
+            <div class="tableWrap" id="adjTable"></div>
+          </div>
+          <div class="matrixBlock">
+            <h3>Матрица инцидентности</h3>
+            <p class="mHint" id="incHint">строка — вершина, столбец — ребро.</p>
+            <div class="tableWrap" id="incTable"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Правая колонка: обход -->
+      <aside class="panel colRight">
+        <h2>Обход графа</h2>
+
+        <div class="field">
+          <span>Алгоритм</span>
+          <div class="segmented">
+            <button id="algoBfs" class="seg active">В ширину (BFS)</button>
+            <button id="algoDfs" class="seg">В глубину (DFS)</button>
+          </div>
+        </div>
+
+        <label class="field">
+          <span>Стартовая вершина</span>
+          <select id="startSelect"></select>
+          <span class="fieldHint">если после обхода останутся непосещённые вершины, обход
+            продолжится со следующей непосещённой — так видны все компоненты графа</span>
+        </label>
+
+        <p class="sub">Граф взвешенный: вес каждого ребра виден на поле и в тексте шагов.
+          BFS и DFS порядок обхода по весам <b>не выбирают</b> — они идут по соседям в порядке
+          их добавления (веса важны в задачах о кратчайших путях, это не DFS/Dijkstra).</p>
+
+        <div class="stateRows">
+          <div class="stateRow">
+            <div class="stateLbl" id="stateAgendaLbl">Очередь</div>
+            <div class="stateVals" id="stateAgenda"><span class="none">—</span></div>
+          </div>
+          <div class="stateRow">
+            <div class="stateLbl">Посещённые</div>
+            <div class="stateVals" id="stateVisited"><span class="none">—</span></div>
+          </div>
+          <div class="stateRow">
+            <div class="stateLbl">Порядок обхода</div>
+            <div class="stateVals" id="stateOrder"><span class="none">—</span></div>
+          </div>
+        </div>
+
+        <h3>Текст шагов</h3>
+        <div id="stepList" class="stepList">
+          <div class="stepEmpty">Шаги появятся после запуска обхода.</div>
+        </div>
+      </aside>
+    </div>
+  </section>
+
+  <!-- ============ Задание 2 (позже) ============ -->
+  <section class="tabPage" id="tab-task2">
+    <section class="panel placeholder">
+      <h2>Задание 2. Транспортная сеть и максимальный поток</h2>
+      <p>Реализовать программу, которая демонстрирует работу транспортной сети и реализует алгоритм
+        поиска максимального потока через транспортную сеть. Обязательно реализовать визуальную часть
+        добавления/удаления/изменения узлов и рёбер транспортной сети. Реализовать операции
+        сохранения/загрузки транспортной сети в файл. Показать по шагам процесс поиска максимального
+        потока (визуальная демонстрация вместе с текстовым описанием шагов).</p>
+      <p><b>Вкладка в разработке</b> — будет реализована позже.</p>
+    </section>
+  </section>
+
+  <!-- ============ Задание 3 (позже) ============ -->
+  <section class="tabPage" id="tab-task3">
+    <section class="panel placeholder">
+      <h2>Задание 3. Минимальное остовное дерево</h2>
+      <p>Реализовать программу, которая демонстрирует работу алгоритма построения минимального
+        остовного дерева, с визуальным редактированием графа, сохранением/загрузкой графа и
+        остовного дерева в файл и пошаговой демонстрацией.</p>
+      <p><b>Вкладка в разработке</b> — будет реализована позже.</p>
+    </section>
+  </section>
+
+  <!-- ============ Задание 4 (позже) ============ -->
+  <section class="tabPage" id="tab-task4">
+    <section class="panel placeholder">
+      <h2>Задание 4. Кратчайший путь между двумя вершинами</h2>
+      <p>Реализовать поиск кратчайшего пути между двумя вершинами графа. Вершины выбирает
+        пользователь. Показать процесс пошагово (визуальная демонстрация вместе с текстовым
+        описанием шагов).</p>
+      <p><b>Вкладка в разработке</b> — будет реализована позже.</p>
+    </section>
+  </section>
+</main>
+
+<footer class="footer">
+  <p>Задание 1: полный редактор графов (добавление, изменение, перемещение и удаление вершин и рёбер,
+    два режима удаления), матрицы смежности и инцидентности, сохранение/загрузка в файл,
+    пошаговый обход взвешенного графа в ширину и в глубину. Матрицы, проверки ввода и обходы
+    выполняются на сервере (ASP.NET Core, как в лабораторной №4), браузер отвечает за отрисовку.
+    Задания 2–4 будут добавлены позже.</p>
+</footer>
+
+<script src="app.js"></script>
+<script src="graphtab.js"></script>
+</body>
+</html>
