@@ -1,5 +1,6 @@
 using LabApp.Api;
 using LabApp.Core;
+using LabApp.Core.Networks;
 
 var builder = WebApplication.CreateBuilder(args);
 builder.WebHost.UseUrls("http://localhost:5000");
@@ -8,6 +9,11 @@ builder.WebHost.UseUrls("http://localhost:5000");
 builder.Services.AddSingleton<IGraphStore>(sp =>
     new FileSystemGraphStore(Path.Combine(
         sp.GetRequiredService<IWebHostEnvironment>().ContentRootPath, "Data")));
+
+// Заготовленные транспортные сети (задание 2) — в папке Data/Networks.
+builder.Services.AddSingleton<INetworkStore>(sp =>
+    new FileSystemGraphStore(Path.Combine(
+        sp.GetRequiredService<IWebHostEnvironment>().ContentRootPath, "Data", "Networks")));
 
 var app = builder.Build();
 
@@ -23,6 +29,8 @@ app.UseStaticFiles(new StaticFileOptions
 app.MapGet("/api/health", () => Results.Ok(new { status = "ok", utc = DateTimeOffset.UtcNow }));
 
 app.MapGraphEndpoints();
+
+app.MapNetworkEndpoints();
 
 app.Run();
 

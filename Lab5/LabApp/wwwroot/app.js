@@ -27,7 +27,9 @@ const App = {
   },
 
   toast(msg, bad) {
-    const t = document.getElementById('toast');
+    // Тост лежит внутри активной вкладки: у задания 1 и задания 2 он свой.
+    const page = document.querySelector('.tabPage.active');
+    const t = (page && page.querySelector('.toast')) || document.getElementById('toast');
     t.textContent = msg;
     t.className = 'toast show' + (bad ? ' bad' : '');
     clearTimeout(App._toastTimer);
@@ -35,7 +37,8 @@ const App = {
   },
 
   showMatrixErrors(title, list) {
-    const box = document.getElementById('matrixErrorBox');
+    const box = document.querySelector('.tabPage.active .errorBox');
+    if (!box) return;
     box.innerHTML = '';
     const h = document.createElement('div');
     h.className = 'errTitle';
@@ -56,7 +59,9 @@ const App = {
     box.hidden = false;
   },
 
-  hideMatrixErrors() { document.getElementById('matrixErrorBox').hidden = true; },
+  hideMatrixErrors() {
+    document.querySelectorAll('.errorBox').forEach(b => { b.hidden = true; });
+  },
 
   downloadFile(name, text, mime, bom) {
     const parts = bom ? ['\ufeff', text] : [text];
@@ -67,10 +72,35 @@ const App = {
     document.body.appendChild(a);
     a.click();
     setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500);
+  },
+
+  /* Отдельное окно «Развернуть»: общий для всех вкладок модальный слой.
+     Контент возвращается на своё место при закрытии. */
+  Modal: {
+    isOpen: false,
+    _home: null, _next: null, _node: null,
+    open(title, node) {
+      if (this.isOpen) this.close();
+      this._home = node.parentNode;
+      this._next = node.nextSibling;
+      this._node = node;
+      document.getElementById('modalTitle').textContent = title;
+      document.getElementById('modalBody').innerHTML = '';
+      document.getElementById('modalBody').appendChild(node);
+      document.getElementById('modalBack').hidden = false;
+      this.isOpen = true;
+    },
+    close() {
+      if (!this.isOpen) return;
+      document.getElementById('modalBack').hidden = true;
+      if (this._home && this._node) this._home.insertBefore(this._node, this._next);
+      this.isOpen = false;
+      this._node = null;
+    }
   }
 };
 
-/* ---------- Вкладки (общие для всех заданий) ---------- */
+/* ---------- Вкладки и общий модальный слой (для всех заданий) ---------- */
 
 document.addEventListener('DOMContentLoaded', () => {
   document.querySelectorAll('#tabs .tab').forEach(t => {
@@ -78,11 +108,22 @@ document.addEventListener('DOMContentLoaded', () => {
       const soon = t.classList.contains('soon');
       document.querySelectorAll('#tabs .tab').forEach(x => x.classList.toggle('active', x === t));
       document.querySelectorAll('.tabPage').forEach(p => p.classList.toggle('active', p.id === 'tab-' + t.dataset.tab));
+      App.Modal.close(); // открытое окно «Развернуть» закрывается при смене вкладки
       if (soon) {
         App.toast('Задание ' + t.dataset.tab.slice(4) + ' ещё не реализовано — вкладка появится позже');
         window.scrollTo({ top: 0, behavior: 'smooth' });
       }
     });
   });
+  // Закрытие окна «Развернуть»: кнопка, щелчок по фону и Escape — один обработчик на всё приложение.
+  document.getElementById('modalClose').addEventListener('click', () => App.Modal.close());
+  document.getElementById('modalBack').addEventListener('pointerdown', ev => {
+    if (ev.target === document.getElementById('modalBack')) App.Modal.close();
+  });
+  document.addEventListener('keydown', ev => {
+    if (ev.key === 'Escape' && App.Modal.isOpen) { ev.stopPropagation(); App.Modal.close(); }
+  }, true);
+
   if (typeof GraphTab !== 'undefined' && GraphTab.init) GraphTab.init();
+  if (typeof FlowTab !== 'undefined' && FlowTab.init) FlowTab.init();
 });

@@ -445,28 +445,7 @@ const GraphTab = (() => {
 
   /* ---------- Отдельное окно «Развернуть» ---------- */
 
-  const Modal = {
-    isOpen: false,
-    _home: null, _next: null, _node: null,
-    open(title, node) {
-      if (this.isOpen) this.close();
-      this._home = node.parentNode;
-      this._next = node.nextSibling;
-      this._node = node;
-      byId('modalTitle').textContent = title;
-      byId('modalBody').innerHTML = '';
-      byId('modalBody').appendChild(node);
-      byId('modalBack').hidden = false;
-      this.isOpen = true;
-    },
-    close() {
-      if (!this.isOpen) return;
-      byId('modalBack').hidden = true;
-      if (this._home && this._node) this._home.insertBefore(this._node, this._next);
-      this.isOpen = false;
-      this._node = null;
-    }
-  };
+  // Модальный слой общий для всех вкладок и живёт в app.js (App.Modal).
 
   /* ---------- Черновик в браузере ---------- */
 
@@ -1330,15 +1309,10 @@ const GraphTab = (() => {
     updateGridToolbar();
     wireGrid();
 
-    // Отдельное окно «Развернуть»
-    byId('gridExpand').addEventListener('click', () => Modal.open('Матрица: редактор', byId('gridHost')));
-    byId('adjExpand').addEventListener('click', () => Modal.open('Матрица смежности графа', byId('adjTable')));
-    byId('incExpand').addEventListener('click', () => Modal.open('Матрица инцидентности графа', byId('incTable')));
-    byId('modalClose').addEventListener('click', () => Modal.close());
-    byId('modalBack').addEventListener('pointerdown', ev => { if (ev.target === byId('modalBack')) Modal.close(); });
-    document.addEventListener('keydown', ev => {
-      if (ev.key === 'Escape' && Modal.isOpen) { ev.stopPropagation(); Modal.close(); }
-    }, true);
+    // Отдельное окно «Развернуть» (закрытие — общий обработчик в app.js)
+    byId('gridExpand').addEventListener('click', () => App.Modal.open('Матрица: редактор', byId('gridHost')));
+    byId('adjExpand').addEventListener('click', () => App.Modal.open('Матрица смежности графа', byId('adjTable')));
+    byId('incExpand').addEventListener('click', () => App.Modal.open('Матрица инцидентности графа', byId('incTable')));
 
     // Режимы
     document.querySelectorAll('#modeSwitch .seg').forEach(b => b.addEventListener('click', () => setMode(b.dataset.mode)));

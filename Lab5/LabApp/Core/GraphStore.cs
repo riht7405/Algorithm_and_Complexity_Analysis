@@ -1,5 +1,6 @@
 using System.Text.Json;
 using LabApp.Core.Graphs;
+using LabApp.Core.Networks;
 
 namespace LabApp.Core;
 
@@ -21,7 +22,12 @@ public interface IGraphStore
     string ReadGraphFile(string fileName);
 }
 
-public sealed class FileSystemGraphStore : IGraphStore
+/// <summary>
+/// Хранилище заготовленных таблиц на файловой системе. Обслуживает и пресеты графов
+/// (IGraphStore, папка Data), и пресеты транспортных сетей (INetworkStore, папка
+/// Data/Networks) — один и тот же код, два экземпляра с разными корнями.
+/// </summary>
+public sealed class FileSystemGraphStore : IGraphStore, INetworkStore
 {
     private readonly string _root;
     private Dictionary<string, string> _titles;

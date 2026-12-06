@@ -442,3 +442,36 @@ table.gridEdit td.diag .cellNum { background: #f1f6f9; color: #b6c2cf; }
 
 /* Отступ между выбором типа матрицы и кнопками под ним */
 #matrixType { margin-bottom: 9px; }
+
+/* ============================================================
+   Задание 2: транспортная сеть и максимальный поток
+   ============================================================ */
+
+/* Исток и сток: постоянная окраска узлов (перекрывается состоянием шага —
+   .current / .frontier / .visited объявлены ниже и потому приоритетнее). */
+.svgNode.source circle.body { fill: #dbeafe; stroke: #2563eb; }
+.svgNode.sink circle.body { fill: #fae8ff; stroke: #a21caf; }
+.svgNode.current circle.body { fill: var(--accent); stroke: var(--accent-ink); }
+.svgNode.current text.lbl { fill: #fff; }
+.svgNode.frontier circle.body { fill: var(--amber-soft); stroke: var(--amber); }
+.svgNode.visited circle.body { fill: var(--good-soft); stroke: var(--good); }
+
+/* Значки «S» (исток) и «T» (сток) на узле — только на канвасе сети, чтобы не задеть бейджи порядка задания 1 */
+#nCanvas .svgNode circle.srcBadge { fill: #2563eb; stroke: #fff; stroke-width: 1.5; }
+#nCanvas .svgNode circle.sinkBadge { fill: #a21caf; stroke: #fff; stroke-width: 1.5; }
+#nCanvas .svgNode text.badgeTxt { fill: #fff; }
+
+/* Рёбра: путь (tree), разрез (cut), анимация активного, насыщенные метки */
+.svgEdge.cut path.line { stroke: var(--amber); stroke-width: 4; }
+.svgEdgeLabel.cut rect { stroke: var(--amber); }
+.svgEdgeLabel.sat rect { stroke: var(--bad); }
+.svgEdgeLabel.sat text { fill: var(--bad); }
+#nCanvas .svgEdgeLabel.tree rect { fill: var(--accent-soft); }
+
+/* Таблица потоков */
+table.matrix td.badCell { color: var(--bad); font-weight: 700; }
+table.matrix tr.hlCut { background: #fef7ed; }
+table.matrix tr.hlCut td { border-color: #f5d0a9; }
+
+/* Чип общего потока в правой панели */
+.chip.flowChip { background: var(--accent-soft); border-color: var(--accent-line); color: var(--accent-ink); font-weight: 700; }

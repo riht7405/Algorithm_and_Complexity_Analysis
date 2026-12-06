@@ -11,12 +11,12 @@
   <div class="brand">
     <div class="brandText">
       <h1>Алгоритмы на графах</h1>
-      <p>Лабораторная работа №5 · Редактор графов и обходы в ширину и глубину</p>
+      <p>Лабораторная работа №5 · Редактор графов, обходы и транспортные сети</p>
     </div>
   </div>
   <nav class="tabs" id="tabs">
     <button class="tab active" data-tab="task1">Задание 1</button>
-    <button class="tab soon" data-tab="task2" title="Максимальный поток — будет реализовано позже">Задание 2<small>позже</small></button>
+    <button class="tab" data-tab="task2" title="Транспортная сеть и максимальный поток">Задание 2</button>
     <button class="tab soon" data-tab="task3" title="Минимальное остовное дерево — будет реализовано позже">Задание 3<small>позже</small></button>
     <button class="tab soon" data-tab="task4" title="Кратчайший путь — будет реализовано позже">Задание 4<small>позже</small></button>
   </nav>
@@ -250,17 +250,223 @@
     </div>
   </section>
 
-  <!-- ============ Задание 2 (позже) ============ -->
+  <!-- ============ Задание 2: транспортная сеть + максимальный поток ============ -->
   <section class="tabPage" id="tab-task2">
-    <section class="panel placeholder">
-      <h2>Задание 2. Транспортная сеть и максимальный поток</h2>
-      <p>Реализовать программу, которая демонстрирует работу транспортной сети и реализует алгоритм
-        поиска максимального потока через транспортную сеть. Обязательно реализовать визуальную часть
-        добавления/удаления/изменения узлов и рёбер транспортной сети. Реализовать операции
-        сохранения/загрузки транспортной сети в файл. Показать по шагам процесс поиска максимального
-        потока (визуальная демонстрация вместе с текстовым описанием шагов).</p>
-      <p><b>Вкладка в разработке</b> — будет реализована позже.</p>
-    </section>
+    <div class="layout">
+
+      <!-- Левая колонка: источник сети -->
+      <aside class="panel">
+        <h2>Транспортная сеть</h2>
+
+        <label class="field">
+          <span>Заготовленная сеть</span>
+          <select id="nPresetSelect"></select>
+          <span class="fieldHint">Выбор пресета заполняет матрицу и строит сеть на поле</span>
+        </label>
+
+        <div class="field">
+          <span>Сохранение и загрузка</span>
+          <div class="btnRow" style="margin-bottom:7px">
+            <button id="nSaveJsonBtn" class="btn mini" title="Сохранить сеть в JSON-файл (с координатами, истоком и стоком)">⬇ Сеть (JSON)</button>
+          </div>
+          <div class="btnRow" style="margin-bottom:7px">
+            <button id="nSaveCsvBtn" class="btn mini" title="Скачать матрицу пропускных способностей в CSV">⬇ Матрица (CSV)</button>
+          </div>
+          <div class="btnRow">
+            <button id="nLoadFileBtn" class="btn mini">⬆ Загрузить из файла</button>
+            <input type="file" id="nFileInput" accept=".json,.csv,.txt" hidden>
+          </div>
+          <span class="fieldHint">JSON — сама сеть (узлы, рёбра, исток и сток);
+            CSV/TXT — матрица пропускных способностей</span>
+        </div>
+
+        <div class="field">
+          <span>Матрица пропускных способностей</span>
+          <div class="gridToolbar">
+            <button id="nGridAddVertex" class="btn mini" title="Добавить узел: строку и столбец">＋ Узел</button>
+            <button id="nGridDelVertex" class="btn mini" title="Удалить последний узел">− Узел</button>
+            <button id="nGridExpand" class="btn mini" title="Открыть таблицу в отдельном окне — крупно, без прокруток">⛶ Развернуть</button>
+          </div>
+          <div class="gridWrap" id="nGridHost"></div>
+          <span class="fieldHint" id="nMatrixFormatHint">Клетка на пересечении строки и столбца — пропускная
+            способность дуги «из строки в столбец»; 0 или пусто — дуги нет. Исток — первая
+            строка, сток — последняя (потом можно сменить справа).</span>
+          <div class="btnRow" style="margin-top:7px">
+            <button id="nApplyMatrixBtn" class="btn primary">Применить матрицу</button>
+            <button id="nUndoMatrixBtn" class="btn mini" disabled title="Вернуть предыдущее состояние таблицы">↩ Отменить</button>
+          </div>
+        </div>
+
+        <div id="nMatrixErrorBox" class="errorBox" hidden></div>
+
+        <div class="btnRow" style="margin-top:10px">
+          <button id="nClearBtn" class="btn danger mini">✕ Очистить сеть</button>
+        </div>
+      </aside>
+
+      <!-- Центр: канвас и воспроизведение -->
+      <section class="panel stageWrap">
+        <div id="nToast" class="toast"></div>
+
+        <div class="toolbar">
+          <div class="segmented" id="nModeSwitch">
+            <button class="seg active" data-mode="select" title="Выбирать элементы, перемещать узлы">✎ Выбор</button>
+            <button class="seg" data-mode="addNode" title="Щёлкнуть по полю — появится узел">＋ Узел</button>
+            <button class="seg" data-mode="addEdge" title="Щёлкнуть по узлу-истоку ребра, затем по узлу-приёмнику">＋ Ребро</button>
+          </div>
+          <button id="nUndoBtn" class="btn mini" disabled title="Отменить последнее действие с сетью">↩ Отменить</button>
+          <div class="spacer"></div>
+          <div class="zoomCtl">
+            <button id="nZoomOutBtn" class="btn mini" title="Уменьшить">−</button>
+            <button id="nZoomInBtn" class="btn mini" title="Увеличить">＋</button>
+            <button id="nZoomResetBtn" class="btn mini" title="Вернуть масштаб 100% и исходное положение">Сбросить масштаб</button>
+          </div>
+          <div class="toolbarHint" id="nModeHint">Перетаскивай узлы мышью, <b>двойной щелчок</b> по полю — новый узел</div>
+        </div>
+
+        <div id="nSelBar" class="selBar" hidden>
+          <div class="selTitle" id="nSelTitle">Выбрано:</div>
+          <label id="nSelNameField" hidden>Имя <input type="text" id="nSelName" maxlength="12"></label>
+          <label id="nSelCapField" hidden>Пропускная способность <input type="number" id="nSelCap" min="1" max="999" step="1"></label>
+          <button id="nSelFlipBtn" class="btn" hidden title="Поменять направление ребра на противоположное">⇄ Развернуть</button>
+          <button id="nSelDeleteBtn" class="btn danger">Удалить</button>
+          <button id="nSelCascadeBtn" class="btn danger" title="Удалить элемент вместе с частью сети, которая держится только на нём">Удалить с потомками</button>
+          <div class="selHint" id="nSelHint"></div>
+        </div>
+
+        <div class="svgWrap">
+          <svg id="nCanvas" viewBox="0 0 1000 620" xmlns="http://www.w3.org/2000/svg">
+            <defs>
+              <pattern id="ngrid" width="40" height="40" patternUnits="userSpaceOnUse">
+                <path d="M 40 0 L 0 0 0 40" fill="none" stroke="#eef3f8" stroke-width="1"/>
+              </pattern>
+              <marker id="n-arrow-gray" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                <path d="M 0 0 L 10 5 L 0 10 z" fill="#a9b7c6"/>
+              </marker>
+              <marker id="n-arrow-teal" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                <path d="M 0 0 L 10 5 L 0 10 z" fill="#0d9488"/>
+              </marker>
+              <marker id="n-arrow-red" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                <path d="M 0 0 L 10 5 L 0 10 z" fill="#dc2626"/>
+              </marker>
+              <marker id="n-arrow-amber" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                <path d="M 0 0 L 10 5 L 0 10 z" fill="#d97706"/>
+              </marker>
+            </defs>
+            <rect x="0" y="0" width="1000" height="620" fill="url(#ngrid)"/>
+            <!-- nWorld — вся сеть целиком: пан перетаскиванием фона и зум колесом двигают эту группу -->
+            <g id="nWorld">
+              <g id="nGEdges"></g>
+              <g id="nGPreview"></g>
+              <g id="nGNodes"></g>
+            </g>
+            <text id="nEmptyHint" class="emptyCanvasHint" x="500" y="300">Поле пусто — выбери заготовку слева, загрузи файл или добавь узлы двойным щелчком</text>
+          </svg>
+        </div>
+
+        <div class="stageHead">
+          <div class="progressWrap"><div id="nProgressBar"></div></div>
+          <div id="nStepCounter" class="stepCounter">шаг 0 / 0</div>
+        </div>
+
+        <div class="playbackBar">
+          <button id="nPlayBtn" class="btn primary">▶ Запустить алгоритм</button>
+          <button id="nStepBtn" class="btn">Шаг ⏭</button>
+          <button id="nEndBtn" class="btn" title="Сразу показать последний шаг">⇥ В конец</button>
+          <button id="nBackBtn" class="btn" disabled>⏮ Назад</button>
+          <button id="nResetBtn" class="btn" disabled>↺ Сброс</button>
+          <label class="delayInline"><span>Задержка</span>
+            <input type="range" id="nDelayRange" min="200" max="1500" step="100" value="400">
+            <b id="nDelayVal">400</b>&nbsp;мс
+          </label>
+        </div>
+
+        <div id="nLegend" class="wLegend" hidden>
+          <span class="chip"><i style="background:#dbeafe;border:2px solid #2563eb"></i>Исток</span>
+          <span class="chip"><i style="background:#fae8ff;border:2px solid #a21caf"></i>Сток</span>
+          <span class="chip"><i style="background:#0d9488;border:2px solid #0f766e"></i>Текущая</span>
+          <span class="chip"><i style="background:#fef3c7;border:2px solid #d97706"></i>В очереди BFS</span>
+          <span class="chip"><i style="background:#e7f6ef;border:2px solid #059669"></i>Достижима в остаточной сети</span>
+          <span class="chip"><i style="background:#0d9488;height:3px;border-radius:2px"></i>Ребро пути</span>
+          <span class="chip"><i style="background:#d97706;height:3px;border-radius:2px"></i>Ребро разреза</span>
+          <span class="chip"><i style="background:#dc2626;height:3px;border-radius:2px"></i>Перегружено</span>
+        </div>
+
+        <div id="nDescBox" class="descBox muted">
+          Выбери исток и сток справа, затем нажми «Запустить алгоритм» — покажу поиск
+          максимального потока по шагам: как BFS ищет путь в остаточной сети, где узкое
+          место пути и как растёт общий поток.
+        </div>
+
+        <div class="matrixCols">
+          <div class="matrixBlock">
+            <div class="blkHead">
+              <h3>Матрица пропускных способностей</h3>
+              <button id="nAdjExpand" class="btn mini" title="Открыть таблицу в отдельном окне — крупно">⛶ Развернуть</button>
+            </div>
+            <p class="mHint">Строка — «из», столбец — «в»; 0 — дуги нет. Выбранный узел подсвечен.</p>
+            <div class="tableWrap" id="nAdjTable"></div>
+          </div>
+          <div class="matrixBlock">
+            <div class="blkHead">
+              <h3>Потоки по рёбрам</h3>
+              <button id="nFlowExpand" class="btn mini" title="Открыть таблицу в отдельном окне — крупно">⛶ Развернуть</button>
+            </div>
+            <p class="mHint" id="nFlowHint">Поток / пропускная способность для каждого ребра сети.</p>
+            <div class="tableWrap" id="nFlowTable"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Правая колонка: максимальный поток -->
+      <aside class="panel colRight">
+        <h2>Максимальный поток</h2>
+
+        <label class="field">
+          <span>Исток</span>
+          <select id="nSrcSelect"></select>
+        </label>
+        <label class="field">
+          <span>Сток</span>
+          <select id="nSinkSelect"></select>
+          <span class="fieldHint">Ребро сети направлено «от → к»; встречные рёбра A→B и B→A —
+            две разные дуги со своими пропускными способностями</span>
+        </label>
+
+        <p class="sub">
+          Поиск максимального потока — алгоритм <b>Эдмондса–Карпа</b>: каждый раз берётся
+          кратчайший увеличивающий путь (BFS по остаточной сети), поток по нему растёт на
+          «узкое место». Когда сток перестаёт быть достижимым, показывается минимальный разрез.
+        </p>
+
+        <div class="stateRows">
+          <div class="stateRow">
+            <div class="stateLbl">Очередь BFS</div>
+            <div class="stateVals" id="nStateAgenda"><span class="none">—</span></div>
+          </div>
+          <div class="stateRow">
+            <div class="stateLbl">Достижимо в остаточной сети</div>
+            <div class="stateVals" id="nStateVisited"><span class="none">—</span></div>
+          </div>
+          <div class="stateRow">
+            <div class="stateLbl">Путь</div>
+            <div class="stateVals" id="nStatePath"><span class="none">—</span></div>
+          </div>
+          <div class="stateRow">
+            <div class="stateLbl">Общий поток</div>
+            <div class="stateVals" id="nStateFlow"><span class="none">—</span></div>
+          </div>
+        </div>
+
+        <div class="blkHead">
+          <h3>Текст шагов</h3>
+          <button id="nStepDownBtn" class="btn mini" title="Прокрутить список к последнему шагу">Вниз</button>
+        </div>
+        <div id="nStepList" class="stepList">
+          <div class="stepEmpty">Шаги появятся после запуска алгоритма.</div>
+        </div>
+      </aside>
+    </div>
   </section>
 
   <!-- ============ Задание 3 (позже) ============ -->
@@ -289,9 +495,11 @@
 <footer class="footer">
   <p>Задание 1: полный редактор графов (добавление, изменение, перемещение и удаление вершин и рёбер,
     два режима удаления), матрицы смежности и инцидентности, сохранение/загрузка в файл,
-    пошаговый обход взвешенного графа в ширину и в глубину. Матрицы, проверки ввода и обходы
-    выполняются на сервере (ASP.NET Core, как в лабораторной №4), браузер отвечает за отрисовку.
-    Задания 2–4 будут добавлены позже.</p>
+    пошаговый обход взвешенного графа в ширину и в глубину. Задание 2: транспортная сеть с
+    редактированием узлов и рёбер, сохранением/загрузкой в файл и пошаговым поиском максимального
+    потока (Эдмондс–Карп): остаточная сеть, узкие места путей и минимальный разрез. Матрицы,
+    проверки ввода и алгоритмы выполняются на сервере (ASP.NET Core, как в лабораторной №4),
+    браузер отвечает за отрисовку. Задания 3–4 будут добавлены позже.</p>
 </footer>
 
 <!-- Отдельное окно для «Развернуть»: таблица открывается крупно, без прокруток страницы -->
@@ -307,5 +515,6 @@
 
 <script src="app.js"></script>
 <script src="graphtab.js"></script>
+<script src="flowtab.js"></script>
 </body>
 </html>
