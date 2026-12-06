@@ -102,7 +102,13 @@
             <button class="seg" data-mode="addNode" title="Щёлкнуть по полю — появится вершина">＋ Вершина</button>
             <button class="seg" data-mode="addEdge" title="Щёлкнуть по вершине-истоку, затем по вершине-приёмнику">＋ Ребро</button>
           </div>
+          <button id="undoGraphBtn" class="btn mini" disabled title="Отменить последнее действие с графом">↩ Отменить</button>
           <div class="spacer"></div>
+          <div class="zoomCtl">
+            <button id="zoomOutBtn" class="btn mini" title="Уменьшить">−</button>
+            <button id="zoomInBtn" class="btn mini" title="Увеличить">＋</button>
+            <button id="zoomResetBtn" class="btn mini" title="Вернуть масштаб 100% и исходное положение">Сбросить масштаб</button>
+          </div>
           <div class="toolbarHint" id="modeHint">Перетаскивай вершины мышью, <b>двойной щелчок</b> по полю — новая вершина</div>
         </div>
 
@@ -133,9 +139,12 @@
               </marker>
             </defs>
             <rect x="0" y="0" width="1000" height="620" fill="url(#grid)"/>
-            <g id="gEdges"></g>
-            <g id="gPreview"></g>
-            <g id="gNodes"></g>
+            <!-- gWorld — весь граф целиком: пан перетаскиванием фона и зум колесом двигают эту группу -->
+            <g id="gWorld">
+              <g id="gEdges"></g>
+              <g id="gPreview"></g>
+              <g id="gNodes"></g>
+            </g>
             <text id="emptyHint" class="emptyCanvasHint" x="500" y="300">Поле пусто — выбери пресет слева, загрузи файл или добавь вершины двойным щелчком</text>
           </svg>
         </div>
@@ -209,9 +218,11 @@
             продолжится со следующей непосещённой — так видны все компоненты графа</span>
         </label>
 
-        <p class="sub">Граф взвешенный: вес каждого ребра виден на поле и в тексте шагов.
-          BFS и DFS порядок обхода по весам <b>не выбирают</b> — они идут по соседям в порядке
-          их добавления (веса важны в задачах о кратчайших путях, это не DFS/Dijkstra).</p>
+        <p class="sub">
+            Граф взвешенный: вес каждого ребра виден на поле и в тексте шагов.
+            BFS и DFS порядок обхода по весам <b>не выбирают</b> — они идут по соседям в порядке
+            их добавления (веса важны в задачах о кратчайших путях — например, в алгоритме Дейкстры, но не в DFS/BFS).
+        </p>
 
         <div class="stateRows">
           <div class="stateRow">

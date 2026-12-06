@@ -18,9 +18,13 @@ const GraphTab = (() => {
     mouse: { x: 500, y: 300 },
     algo: 'bfs',
     session: null,        // {steps, idx, playing, timer}
+    sessionCache: new Map(), // ключ (граф+алгоритм+старт) -> {steps, idx} — шаги переживают смену старта/алгоритма/типа
     delay: 400,
     drag: null,           // активное перетаскивание вершины
+    pan: null,            // активное перетаскивание полотна (пан)
+    view: { k: 1, tx: 0, ty: 0 }, // масштаб и сдвиг полотна
     presetChoice: '',     // выбранный пресет в списке
+    presetSigs: {},       // fileName -> сигнатура матрицы пресета (для «Пользовательская»)
     presets: []           // список пресетов с сервера
   };
 
@@ -58,8 +62,19 @@ const GraphTab = (() => {
     return run;
   }
 
+  /** Убрать из сообщения упоминания ориентации — они не должны всплывать. */
+  function cleanOrientation(msg) {
+    return String(msg || '').replace(/\s*\((?:не)?ориентированный\)/g, '');
+  }
+  function isOrientationMsg(s) {
+    return /несимметричн|ориентированн/i.test(String(s || ''));
+  }
+
   function applyView(view, opts) {
     opts = opts || {};
+    // Каждая смена графа запоминается: «Отменить» возвращает предыдущее состояние целиком.
+    // Сама отмена в историю не пишется — иначе повторные нажатия «Отменить» шагают туда-обратно.
+    if (S.graph && !opts.noUndoPush) GraphUndo.pushStr(JSON.stringify(S.graph));
     S.graph = view.graph;
     S.adj = view.adj;
     S.inc = view.inc;
@@ -74,8 +89,9 @@ const GraphTab = (() => {
     setDirectedUI(S.graph.directed);
     syncGridFromGraph();
     if (!opts.silent) {
-      let msg = view.message || '';
-      if (view.warnings && view.warnings.length) msg += (msg ? ' ' : '') + view.warnings.join(' ');
+      let msg = cleanOrientation(view.message);
+      const warns = (view.warnings || []).filter(w => !isOrientationMsg(w));
+      if (warns.length) msg += (msg ? ' ' : '') + warns.join(' ');
       if (msg) App.toast(msg);
     }
     updateSelBar();
@@ -84,6 +100,34 @@ const GraphTab = (() => {
   function resetSession() {
     if (S.session && S.session.timer) clearTimeout(S.session.timer);
     S.session = null;
+  }
+
+  /* ---------- Отмена действий с графом (кнопка в тулбаре канваса) ---------- */
+
+  const GraphUndo = {
+    stack: [],
+    sync() { const b = byId('undoGraphBtn'); if (b) b.disabled = this.stack.length === 0; },
+    pushStr(str) {
+      if (this.stack.length && this.stack[this.stack.length - 1] === str) return; // без дублей подряд
+      this.stack.push(str);
+      if (this.stack.length > 30) this.stack.shift();
+      this.sync();
+    },
+    pop() {
+      const s = this.stack.pop();
+      this.sync();
+      return s ? JSON.parse(s) : null;
+    }
+  };
+
+  async function undoGraph() {
+    const g = GraphUndo.pop();
+    if (!g) return;
+    try {
+      const view = await App.api('/api/graph/view', { graph: g });
+      applyView(view, { silent: true, noUndoPush: true });
+      App.toast('Действие отменено');
+    } catch (err) { App.toast(err.message, true); }
   }
 
   /* ---------- Редактор матрицы: таблица из ячеек ---------- */
@@ -99,7 +143,7 @@ const GraphTab = (() => {
     sync() { byId('undoMatrixBtn').disabled = this.stack.length === 0; },
     push(state) {
       this.stack.push(JSON.stringify(state));
-      if (this.stack.length > 40) this.stack.shift();
+      if (this.stack.length > 60) this.stack.shift();
       this.sync();
     },
     pop() {
@@ -175,6 +219,7 @@ const GraphTab = (() => {
   }
 
   function gridAddVertex() {
+    GridHistory.push(gridSnapshot());
     const name = gridNextVertexName();
     if (byId('matrixType').value === 'adj') {
       // смежность — квадратная: новая вершина это строка И столбец
@@ -191,6 +236,7 @@ const GraphTab = (() => {
 
   function gridDelVertex() {
     if (!Grid.rowLabels.length) return;
+    GridHistory.push(gridSnapshot());
     Grid.rowLabels.pop();
     Grid.cells.pop();
     if (byId('matrixType').value === 'adj') {
@@ -201,6 +247,7 @@ const GraphTab = (() => {
   }
 
   function gridAddEdge() {
+    GridHistory.push(gridSnapshot());
     Grid.colLabels.push('e' + (Grid.colLabels.length + 1));
     Grid.cells.forEach((row, r) => row.push(r < 2 ? '1' : '0'));
     renderGrid();
@@ -208,6 +255,7 @@ const GraphTab = (() => {
 
   function gridDelEdge() {
     if (!Grid.colLabels.length) return;
+    GridHistory.push(gridSnapshot());
     Grid.colLabels.pop();
     Grid.cells.forEach(row => row.pop());
     renderGrid();
@@ -279,6 +327,14 @@ const GraphTab = (() => {
   }
 
   function wireGrid() {
+    // Каждое изменение сетки — отдельный шаг «Отменить»: снимок берём при входе в ячейку,
+    // поэтому одно поле ввода = один шаг истории, а не каждый символ.
+    byId('gridHost').addEventListener('focusin', ev => {
+      const t = ev.target;
+      if (t.classList && (t.classList.contains('cellNum') || t.classList.contains('cellLbl'))) {
+        GridHistory.push(gridSnapshot());
+      }
+    });
     byId('gridHost').addEventListener('input', ev => {
       const t = ev.target;
       if (t.classList.contains('cellLbl')) {
@@ -324,13 +380,13 @@ const GraphTab = (() => {
     try {
       const view = await App.api('/api/graphs/apply', { text, type });
       S.sel = null;
-      S.presetChoice = '';
-      byId('presetSelect').value = '';
       App.hideMatrixErrors();
       applyView(view, { silent: true });
+      matchPresetForView(view);
       if (!opts.quiet) {
-        const w = (view.warnings || []).join(' ');
-        App.toast(view.message + (w ? ' ' + w : ''));
+        const warns = (view.warnings || []).filter(w => !isOrientationMsg(w));
+        const msg = cleanOrientation(view.message) + (warns.length ? ' ' + warns.join(' ') : '');
+        if (msg.trim()) App.toast(msg);
       }
       return true;
     } catch (err) {
@@ -344,9 +400,39 @@ const GraphTab = (() => {
     }
   }
 
+  /** Совпадает ли применённая матрица с какой-то заготовкой: да — показать её в списке,
+      нет — «Пользовательская». Сигнатуры пресетов считываются один раз и кэшируются. */
+  async function matchPresetForView(view) {
+    const sel = byId('presetSelect');
+    let userOpt = sel.querySelector('option[value="__user"]');
+    if (!userOpt) {
+      userOpt = document.createElement('option');
+      userOpt.value = '__user';
+      userOpt.hidden = true;
+      userOpt.textContent = 'Пользовательская';
+      sel.appendChild(userOpt);
+    }
+    const sig = JSON.stringify([view.matrixText, view.graph.directed]);
+    try {
+      const need = S.presets.filter(p => S.presetSigs[p.fileName] === undefined);
+      await Promise.all(need.map(p =>
+        App.api('/api/graphs/preset', { fileName: p.fileName })
+          .then(v => { S.presetSigs[p.fileName] = JSON.stringify([v.matrixText, v.graph.directed]); })
+          .catch(() => { S.presetSigs[p.fileName] = null; })
+      ));
+    } catch (e) { /* совпадение не найдено — останется «Пользовательская» */ }
+    const hit = S.presets.find(p => S.presetSigs[p.fileName] === sig);
+    S.presetChoice = hit ? hit.fileName : '__user';
+    sel.value = S.presetChoice;
+  }
+
   function undoGrid() {
-    const st = GridHistory.pop();
-    if (!st) return;
+    let st = GridHistory.pop();
+    // Пропускаем записи без изменений (снимок при фокусе без правки, повторные синхронизации).
+    while (st && gridKeyWithType(st.type) === JSON.stringify([st.type, st.rowLabels, st.colLabels, st.cells])) {
+      st = GridHistory.pop();
+    }
+    if (!st) { GridHistory.sync(); return; }
     byId('matrixType').value = st.type;
     updateMatrixHints();
     updateGridToolbar();
@@ -431,6 +517,55 @@ const GraphTab = (() => {
     return { x: p.x, y: p.y };
   }
 
+  /* ---------- Пан и зум полотна ---------- */
+
+  function worldFromEvent(evt) {
+    const p = svgPoint(evt);
+    const v = S.view;
+    return { x: (p.x - v.tx) / v.k, y: (p.y - v.ty) / v.k };
+  }
+
+  function applyViewTransform() {
+    const v = S.view;
+    byId('gWorld').setAttribute('transform', 'translate(' + v.tx + ' ' + v.ty + ') scale(' + v.k + ')');
+  }
+
+  function clampView() {
+    const v = S.view;
+    // полотно не должно улетать совсем: часть поля всегда видна
+    v.tx = Math.max(100 - 1000 * v.k, Math.min(900, v.tx));
+    v.ty = Math.max(100 - 620 * v.k, Math.min(520, v.ty));
+  }
+
+  function zoomAt(px, py, factor) {
+    const v = S.view;
+    const nk = Math.max(0.4, Math.min(2.5, v.k * factor));
+    if (nk === v.k) return;
+    const f = nk / v.k;
+    v.tx = px - (px - v.tx) * f;
+    v.ty = py - (py - v.ty) * f;
+    v.k = nk;
+    clampView();
+    applyViewTransform();
+  }
+
+  function resetView() {
+    S.view = { k: 1, tx: 0, ty: 0 };
+    applyViewTransform();
+  }
+
+  function startPan(ev) {
+    const p = svgPoint(ev);
+    S.pan = { sx: p.x, sy: p.y, tx0: S.view.tx, ty0: S.view.ty, moved: false };
+    try { byId('canvas').setPointerCapture(ev.pointerId); } catch (e) { /* синтетические события — захват не нужен */ }
+    byId('canvas').classList.add('panning');
+  }
+
+  function endPan() {
+    S.pan = null;
+    byId('canvas').classList.remove('panning');
+  }
+
   /* ---------- Отрисовка канваса ---------- */
 
   function currentStep() {
@@ -456,6 +591,7 @@ const GraphTab = (() => {
       const isTree = treeSet.has(e.id);
       const isActive = !!(step && step.activeEdgeId === e.id);
       const cls = ['svgEdge'];
+      if (S.sel && S.sel.type === 'edge' && S.sel.id === e.id) cls.push('sel');
       if (isTree) cls.push('tree');
       if (isActive) cls.push(step.edgeKind === 'skip' ? 'rejected' : 'active');
       const grp = svgEl('g', { class: cls.join(' ') });
@@ -565,7 +701,7 @@ const GraphTab = (() => {
     if (S.mode === 'addNode') return; // щелчки по вершинам в этом режиме игнорируются
     // Режим «Выбор»: перетаскивание (координаты правит клиент, серверу они уезжают со следующей операцией)
     const n = nodeById(id);
-    const p = svgPoint(ev);
+    const p = worldFromEvent(ev);
     S.drag = { id, offX: p.x - n.x, offY: p.y - n.y, moved: false, sx: p.x, sy: p.y };
     try { byId('canvas').setPointerCapture(ev.pointerId); } catch (e) { /* синтетические события — захват не нужен */ }
   }
@@ -601,19 +737,6 @@ const GraphTab = (() => {
     renderCanvas();
   }
 
-  function onBackgroundPointerDown(ev) {
-    if (!S.graph) return;
-    if (S.mode === 'addNode') {
-      addNodeAt(svgPoint(ev));
-      return;
-    }
-    if (S.mode === 'addEdge') {
-      if (S.pendingFrom !== null) { S.pendingFrom = null; renderCanvas(); }
-      return;
-    }
-    if (S.sel) { S.sel = null; updateSelBar(); renderCanvas(); }
-  }
-
   async function addNodeAt(p) {
     try {
       const view = await editReq({ graph: S.graph, op: 'addNode', x: p.x, y: p.y });
@@ -626,11 +749,28 @@ const GraphTab = (() => {
   function wireCanvas() {
     const svg = byId('canvas');
     svg.addEventListener('pointerdown', ev => {
-      if (ev.target === svg || ev.target.tagName.toLowerCase() === 'rect' || ev.target.id === 'emptyHint') onBackgroundPointerDown(ev);
+      if (ev.button === 1) {
+        // Средняя кнопка мыши — пан из любого места поля.
+        ev.preventDefault();
+        startPan(ev);
+        return;
+      }
+      const onBg = ev.target === svg || ev.target.tagName.toLowerCase() === 'rect' || ev.target.id === 'emptyHint';
+      if (!onBg) return;
+      if (S.mode === 'addNode') {
+        addNodeAt(worldFromEvent(ev));
+        return;
+      }
+      if (S.mode === 'addEdge') {
+        if (S.pendingFrom !== null) { S.pendingFrom = null; renderCanvas(); }
+        return;
+      }
+      // Режим «Выбор»: тянем фон — двигаем полотно; щелчок без движения снимет выделение (см. pointerup).
+      startPan(ev);
     });
     svg.addEventListener('pointermove', ev => {
       if (!S.graph) return;
-      const p = svgPoint(ev);
+      const p = worldFromEvent(ev);
       S.mouse = p;
       if (S.drag) {
         const n = nodeById(S.drag.id);
@@ -639,11 +779,20 @@ const GraphTab = (() => {
         if (Math.hypot(p.x - S.drag.sx, p.y - S.drag.sy) > 4) S.drag.moved = true;
         n.x = cx; n.y = cy;
         renderCanvas();
+      } else if (S.pan) {
+        const q = svgPoint(ev);
+        if (Math.hypot(q.x - S.pan.sx, q.y - S.pan.sy) > 4) S.pan.moved = true;
+        if (S.pan.moved) {
+          S.view.tx = S.pan.tx0 + (q.x - S.pan.sx);
+          S.view.ty = S.pan.ty0 + (q.y - S.pan.sy);
+          clampView();
+          applyViewTransform();
+        }
       } else if (S.mode === 'addEdge' && S.pendingFrom !== null) {
         renderCanvas();
       }
     });
-    svg.addEventListener('pointerup', () => {
+    svg.addEventListener('pointerup', ev => {
       if (S.drag) {
         const id = S.drag.id;
         S.drag = null;
@@ -651,13 +800,27 @@ const GraphTab = (() => {
         updateSelBar();
         renderCanvas();
         saveState();
+      } else if (S.pan) {
+        const wasClick = !S.pan.moved;
+        const leftBtn = ev.button === 0;
+        endPan();
+        // щелчок фоном без движения — снять выделение (средняя кнопка панует, выделение не трогает)
+        if (wasClick && leftBtn && S.mode === 'select' && S.sel) { S.sel = null; updateSelBar(); renderCanvas(); }
       }
     });
-    svg.addEventListener('pointerleave', () => { if (S.drag) { S.drag = null; renderCanvas(); } });
+    svg.addEventListener('pointerleave', () => {
+      if (S.drag) { S.drag = null; renderCanvas(); }
+      if (S.pan) endPan();
+    });
+    svg.addEventListener('wheel', ev => {
+      ev.preventDefault();
+      const p = svgPoint(ev);
+      zoomAt(p.x, p.y, ev.deltaY < 0 ? 1.15 : 1 / 1.15);
+    }, { passive: false });
     svg.addEventListener('dblclick', ev => {
       if (!S.graph) return;
       if (ev.target === svg || ev.target.tagName.toLowerCase() === 'rect' || ev.target.id === 'emptyHint') {
-        if (S.mode === 'select') addNodeAt(svgPoint(ev));
+        if (S.mode === 'select') addNodeAt(worldFromEvent(ev));
       }
     });
   }
@@ -856,6 +1019,27 @@ const GraphTab = (() => {
     return nodeById(id) ? id : S.graph.nodes[0].id;
   }
 
+  /* ---------- Кэш сессий обхода: позиция шагов переживает смену старта,
+     алгоритма и типа графа (возвращаешь прежние условия — возвращаются и шаги) ---------- */
+
+  function graphSignature() {
+    return JSON.stringify({
+      d: S.graph.directed,
+      n: S.graph.nodes.map(n => [n.id, n.name]),
+      e: S.graph.edges.map(e => [e.id, e.from, e.to, e.w])
+    });
+  }
+
+  function sessionKey() {
+    return graphSignature() + '|' + S.algo + '|' + String(currentStartId());
+  }
+
+  function stashSession() {
+    if (!S.session) return;
+    S.sessionCache.set(sessionKey(), { steps: S.session.steps, idx: S.session.idx });
+    while (S.sessionCache.size > 12) S.sessionCache.delete(S.sessionCache.keys().next().value);
+  }
+
   function updateStartSelect() {
     const sel = byId('startSelect');
     const prev = parseInt(sel.value, 10);
@@ -881,6 +1065,21 @@ const GraphTab = (() => {
 
   async function ensureSession() {
     if (S.session) return S.session;
+    const key = sessionKey();
+    const cached = S.sessionCache.get(key);
+    if (cached) {
+      // Граф, алгоритм и стартовая вершина те же, что раньше, — возвращаем сохранённые шаги
+      // вместе с положением, на котором пользователь остановился.
+      S.session = {
+        steps: cached.steps,
+        idx: Math.max(0, Math.min(cached.idx, cached.steps.length - 1)),
+        playing: false,
+        timer: null
+      };
+      renderSessionUI();
+      renderCanvas();
+      return S.session;
+    }
     const startId = currentStartId();
     if (startId === null) { App.toast('Граф пуст — добавь вершины, затем запусти обход', true); return null; }
     try {
@@ -946,6 +1145,7 @@ const GraphTab = (() => {
 
     const last = s.steps.length - 1;
     const step = s.steps[s.idx];
+    stashSession(); // запоминаем позицию: смена старта/алгоритма/типа графа её не потеряет
     counter.textContent = 'шаг ' + (s.idx + 1) + ' / ' + s.steps.length;
     bar.style.width = (s.idx / last * 100).toFixed(1) + '%';
     desc.className = 'descBox';
@@ -1044,6 +1244,7 @@ const GraphTab = (() => {
   async function loadPreset(fileName, silent) {
     try {
       const view = await App.api('/api/graphs/preset', { fileName });
+      if (S.graph) GraphUndo.pushStr(JSON.stringify(S.graph));
       S.graph = view.graph;
       S.adj = view.adj;
       S.inc = view.inc;
@@ -1074,7 +1275,9 @@ const GraphTab = (() => {
     if (!S.graph || d === S.graph.directed) return;
     try {
       const view = await editReq({ graph: S.graph, op: 'setDirected', directed: d });
-      applyView(view);
+      applyView(view, { silent: true }); // без всплывающего «граф стал ориентированным…»
+      // Вернуть шаги обхода: если такой граф+алгоритм+старт уже обходили — та же позиция.
+      if (S.graph.nodes.length) await ensureSession();
     } catch (err) { App.toast(err.message, true); }
   }
 
@@ -1094,14 +1297,13 @@ const GraphTab = (() => {
     try {
       const view = await App.api('/api/graphs/import', { fileName: fname, text });
       S.sel = null;
-      S.presetChoice = '';
-      byId('presetSelect').value = '';
       byId('matrixType').value = view.type === 'inc' ? 'inc' : 'adj';
       setDirectedUI(view.graph.directed);
       updateMatrixHints();
       updateGridToolbar();
       App.hideMatrixErrors();
       applyView(view); // applyView сам синхронизирует сетку
+      matchPresetForView(view);
     } catch (err) {
       if (err.errors) {
         App.showMatrixErrors('Файл не распознан ни как граф, ни как матрица:', err.errors);
@@ -1140,6 +1342,13 @@ const GraphTab = (() => {
 
     // Режимы
     document.querySelectorAll('#modeSwitch .seg').forEach(b => b.addEventListener('click', () => setMode(b.dataset.mode)));
+
+    // Отмена действий с графом и зум полотна
+    byId('undoGraphBtn').addEventListener('click', undoGraph);
+    byId('zoomInBtn').addEventListener('click', () => zoomAt(500, 310, 1.25));
+    byId('zoomOutBtn').addEventListener('click', () => zoomAt(500, 310, 1 / 1.25));
+    byId('zoomResetBtn').addEventListener('click', resetView);
+    applyViewTransform();
 
     // Панель свойств
     byId('selDeleteBtn').addEventListener('click', () => deleteSelected('only'));
@@ -1183,7 +1392,7 @@ const GraphTab = (() => {
       if (!S.sel || S.sel.type !== 'edge' || !S.graph || !S.graph.directed) return;
       try {
         const view = await editReq({ graph: S.graph, op: 'flipEdge', id: S.sel.id });
-        applyView(view);
+        applyView(view, { silent: true }); // без всплывающего «направление ребра развёрнуто»
       } catch (err) { App.toast(err.message, true); }
     });
 
@@ -1210,8 +1419,7 @@ const GraphTab = (() => {
       }
       // Сетку редактировали: применить её как новый тип — если ошибок нет.
       GridHistory.push(snapshotWith(oldType));
-      const ok = await applyGridMatrix({ quiet: true });
-      if (ok) { GridHistory.stack.pop(); GridHistory.sync(); }
+      await applyGridMatrix({ quiet: true });
     });
     byId('applyMatrixBtn').addEventListener('click', () => applyGridMatrix());
     byId('undoMatrixBtn').addEventListener('click', undoGrid);
@@ -1255,11 +1463,10 @@ const GraphTab = (() => {
     byId('clearGraphBtn').addEventListener('click', async () => {
       if (S.graph.nodes.length && !window.confirm('Удалить все вершины и рёбра?')) return;
       S.sel = null;
-      S.presetChoice = '';
-      byId('presetSelect').value = '';
       try {
         const view = await editReq({ graph: S.graph, op: 'clear' });
         applyView(view);
+        matchPresetForView(view);
       } catch (err) { App.toast(err.message, true); }
     });
 
@@ -1303,7 +1510,11 @@ const GraphTab = (() => {
       setPlaying(false);
       if (s.idx > 0) { s.idx--; renderSessionUI(); renderCanvas(); }
     });
-    byId('resetBtn').addEventListener('click', () => { resetSession(); renderAll(); });
+    byId('resetBtn').addEventListener('click', () => {
+      S.sessionCache.delete(sessionKey()); // «Сброс» — начать обход с первого шага
+      resetSession();
+      renderAll();
+    });
     byId('stepDownBtn').addEventListener('click', scrollStepListToBottom);
     byId('delayRange').addEventListener('input', ev => { S.delay = parseInt(ev.target.value, 10); byId('delayVal').textContent = S.delay; });
 

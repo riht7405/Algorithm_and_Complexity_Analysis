@@ -427,3 +427,18 @@ table.gridEdit td.diag .cellNum { background: #f1f6f9; color: #b6c2cf; }
 .modalHead h3 { margin: 0; font-size: 15px; }
 .modalBody { overflow: auto; }
 .modalBody .gridWrap { max-height: none; }
+
+/* ---------- Зум и пан канваса ---------- */
+
+.zoomCtl { display: flex; align-items: center; gap: 4px; }
+.svgWrap svg { touch-action: none; }
+.svgWrap svg.panning { cursor: grabbing; }
+
+/* ---------- Выбранное ребро ---------- */
+
+.svgEdge.sel path.line { stroke: var(--accent); stroke-width: 4.5; }
+.svgEdge.sel .svgEdgeLabel rect { fill: var(--accent); stroke: var(--accent-ink); }
+.svgEdge.sel .svgEdgeLabel text { fill: #fff; }
+
+/* Отступ между выбором типа матрицы и кнопками под ним */
+#matrixType { margin-bottom: 9px; }
