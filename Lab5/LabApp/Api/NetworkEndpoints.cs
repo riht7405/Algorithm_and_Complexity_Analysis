@@ -22,6 +22,7 @@ public static class NetworkEndpoints
                 .Select(f => new GraphListDto(f.FileName, f.Title, f.SizeBytes))));
 
         // Заготовленная сеть: прочитать файл, разобрать матрицу и назначить исток/сток.
+        // Если для пресета в presets.json заданы координаты — узлы расставляются по ним.
         api.MapPost("/networks/preset", (NetworkPresetRequest req, INetworkStore store) =>
         {
             try
@@ -31,6 +32,7 @@ public static class NetworkEndpoints
                 if (!res.Ok)
                     return Results.BadRequest(new { errors = res.Errors });
                 var net = res.Network!;
+                PresetLayout.Apply(store.LayoutOf(req.FileName), net.Graph);
                 string title = store.ListGraphs().FirstOrDefault(f => f.FileName == req.FileName)?.Title ?? req.FileName;
                 string message = $"Заготовка «{title}» загружена: {net.Graph.Nodes.Count} узлов, {net.Graph.Edges.Count} рёбер; " +
                                  $"исток «{net.Graph.NodeById(net.SourceId)!.Name}», сток «{net.Graph.NodeById(net.SinkId)!.Name}»";

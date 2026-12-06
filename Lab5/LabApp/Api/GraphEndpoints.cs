@@ -21,6 +21,7 @@ public static class GraphEndpoints
                 .Select(f => new GraphListDto(f.FileName, f.Title, f.SizeBytes))));
 
         // Заготовленная таблица: прочитать файл, разобрать (тип — автоматически) и построить граф.
+        // Если для пресета в presets.json заданы координаты — вершины расставляются по ним.
         api.MapPost("/graphs/preset", (PresetRequest req, IGraphStore store) =>
         {
             try
@@ -30,6 +31,7 @@ public static class GraphEndpoints
                 if (!res.Ok)
                     return Results.BadRequest(new { errors = res.Errors });
                 var g = res.Graph!;
+                PresetLayout.Apply(store.LayoutOf(req.FileName), g);
                 string title = store.ListGraphs().FirstOrDefault(f => f.FileName == req.FileName)?.Title ?? req.FileName;
                 string message = $"Заготовка «{title}» загружена: {g.Nodes.Count} вершин, {g.Edges.Count} рёбер";
                 return Results.Ok(DtoMapper.ToView(g, message, res.Warnings, res.Type));

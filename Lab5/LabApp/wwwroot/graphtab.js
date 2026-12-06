@@ -651,8 +651,10 @@ const GraphTab = (() => {
       }
 
       grp.style.cursor = S.mode === 'select' ? 'move' : 'pointer';
-      body.addEventListener('pointerdown', ev => onNodePointerDown(ev, n.id));
-      body.addEventListener('dblclick', () => onNodeDblClick(n.id));
+      // Слушатели на всей группе вершины: зацепиться и потянуть можно за любую её
+      // «часть» — круг, имя или бейдж порядка (бейдж ведёт себя как часть вершины).
+      grp.addEventListener('pointerdown', ev => onNodePointerDown(ev, n.id));
+      grp.addEventListener('dblclick', () => onNodeDblClick(n.id));
       gN.appendChild(grp);
     }
   }
@@ -773,12 +775,17 @@ const GraphTab = (() => {
     });
     svg.addEventListener('pointerup', ev => {
       if (S.drag) {
-        const id = S.drag.id;
+        const { id, moved } = S.drag;
         S.drag = null;
-        S.sel = { type: 'node', id };
-        updateSelBar();
-        renderCanvas();
-        saveState();
+        if (moved) {
+          // Перенос вершины не выделяет её: выделение ставится только кликом.
+          saveState();
+          renderCanvas();
+        } else {
+          S.sel = { type: 'node', id };
+          updateSelBar();
+          renderCanvas();
+        }
       } else if (S.pan) {
         const wasClick = !S.pan.moved;
         const leftBtn = ev.button === 0;

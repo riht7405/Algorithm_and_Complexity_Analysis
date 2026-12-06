@@ -588,8 +588,10 @@ const FlowTab = (() => {
       }
 
       grp.style.cursor = S.mode === 'select' ? 'move' : 'pointer';
-      body.addEventListener('pointerdown', ev => onNodePointerDown(ev, n.id));
-      body.addEventListener('dblclick', () => onNodeDblClick(n.id));
+      // Слушатели на всей группе узла: значки истока/стока и имя ведут себя как
+      // часть узла — по ним узел тоже двигается и выделяется, текст не выделяется.
+      grp.addEventListener('pointerdown', ev => onNodePointerDown(ev, n.id));
+      grp.addEventListener('dblclick', () => onNodeDblClick(n.id));
       gN.appendChild(grp);
     }
   }
@@ -710,12 +712,17 @@ const FlowTab = (() => {
     });
     svg.addEventListener('pointerup', ev => {
       if (S.drag) {
-        const id = S.drag.id;
+        const { id, moved } = S.drag;
         S.drag = null;
-        S.sel = { type: 'node', id };
-        updateSelBar();
-        renderCanvas();
-        saveState();
+        if (moved) {
+          // Перенос узла не выделяет его: выделение ставится только кликом.
+          saveState();
+          renderCanvas();
+        } else {
+          S.sel = { type: 'node', id };
+          updateSelBar();
+          renderCanvas();
+        }
       } else if (S.pan) {
         const wasClick = !S.pan.moved;
         const leftBtn = ev.button === 0;

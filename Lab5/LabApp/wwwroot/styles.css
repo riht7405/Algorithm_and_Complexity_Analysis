@@ -434,6 +434,10 @@ table.gridEdit td.diag .cellNum { background: #f1f6f9; color: #b6c2cf; }
 .svgWrap svg { touch-action: none; }
 .svgWrap svg.panning { cursor: grabbing; }
 
+/* Текст на канвасе — часть рисунка, а не документа: имя вершины и значки
+   истока/стока нельзя выделить как текст мышью */
+.svgWrap text { user-select: none; -webkit-user-select: none; }
+
 /* ---------- Выбранное ребро ---------- */
 
 .svgEdge.sel path.line { stroke: var(--accent); stroke-width: 4.5; }
