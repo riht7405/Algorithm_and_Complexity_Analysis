@@ -444,8 +444,8 @@ table.gridEdit td.diag .cellNum { background: #f1f6f9; color: #b6c2cf; }
 .svgEdge.sel .svgEdgeLabel rect { fill: var(--accent); stroke: var(--accent-ink); }
 .svgEdge.sel .svgEdgeLabel text { fill: #fff; }
 
-/* Отступ между выбором типа матрицы и кнопками под ним */
-#matrixType { margin-bottom: 9px; }
+/* Отступ между выбором типа матрицы и кнопками под ним (задания 1, 3 и 4) */
+#matrixType, #mMatrixType, #spMatrixType { margin-bottom: 9px; }
 
 /* ============================================================
    Задание 2: транспортная сеть и максимальный поток
@@ -492,3 +492,27 @@ table.matrix tr.hlCut td { border-color: #f5d0a9; }
 /* Итоговая строка таблицы «Остовное дерево: рёбра» */
 table.matrix tr.hlTotal { background: var(--accent-soft); }
 table.matrix tr.hlTotal td { border-color: var(--accent-line); font-weight: 700; color: var(--accent-ink); }
+
+/* ============================================================
+   Задание 4: кратчайший путь (алгоритм Дейкстры)
+   ============================================================ */
+
+/* Рёбра, не улучшившие расстояние соседа: серый пунктир — не ошибка,
+   а «этот маршрут не лучше уже известного» */
+.svgEdge.nobetter path.line { stroke: #94a3b8; stroke-width: 2.5; stroke-dasharray: 4 4; }
+.svgEdgeLabel.nobetter rect { stroke: #64748b; }
+
+/* Рёбра кратчайшего пути (текущий лучший путь к цели и итоговый маршрут):
+   толще и ярче рёбер дерева путей — путь виден сразу */
+.svgEdge.pathline path.line { stroke: var(--amber); stroke-width: 5; }
+.svgEdgeLabel.pathline rect { stroke: var(--amber); fill: var(--amber-soft); }
+
+/* Бейдж с расстоянием у вершины: зафиксированное расстояние — зелёная рамка */
+#spCanvas .svgNode circle.badge { fill: #fff; stroke: var(--accent); }
+#spCanvas .svgNode.settled circle.badge { stroke: var(--good); }
+#spCanvas .svgNode text.badgeTxt { fill: var(--accent-ink); }
+#spCanvas .svgNode.settled text.badgeTxt { fill: var(--good); }
+
+/* Строка таблицы расстояний: вершина зафиксирована */
+table.matrix tr.spFixed { background: var(--good-soft); }
+table.matrix tr.spFixed td { border-color: #bfe8d4; }

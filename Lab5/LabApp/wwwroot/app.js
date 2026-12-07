@@ -130,4 +130,5 @@ document.addEventListener('DOMContentLoaded', () => {
   if (typeof GraphTab !== 'undefined' && GraphTab.init) GraphTab.init();
   if (typeof FlowTab !== 'undefined' && FlowTab.init) FlowTab.init();
   if (typeof MstTab !== 'undefined' && MstTab.init) MstTab.init();
+  if (typeof SpTab !== 'undefined' && SpTab.init) SpTab.init();
 });
