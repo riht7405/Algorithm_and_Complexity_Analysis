@@ -17,7 +17,7 @@
   <nav class="tabs" id="tabs">
     <button class="tab active" data-tab="task1">Задание 1</button>
     <button class="tab" data-tab="task2" title="Транспортная сеть и максимальный поток">Задание 2</button>
-    <button class="tab soon" data-tab="task3" title="Минимальное остовное дерево — будет реализовано позже">Задание 3<small>позже</small></button>
+    <button class="tab" data-tab="task3" title="Минимальное остовное дерево — Прим и Краскал">Задание 3</button>
     <button class="tab soon" data-tab="task4" title="Кратчайший путь — будет реализовано позже">Задание 4<small>позже</small></button>
   </nav>
 </header>
@@ -469,15 +469,234 @@
     </div>
   </section>
 
-  <!-- ============ Задание 3 (позже) ============ -->
+  <!-- ============ Задание 3: минимальное остовное дерево (Прим и Краскал) ============ -->
   <section class="tabPage" id="tab-task3">
-    <section class="panel placeholder">
-      <h2>Задание 3. Минимальное остовное дерево</h2>
-      <p>Реализовать программу, которая демонстрирует работу алгоритма построения минимального
-        остовного дерева, с визуальным редактированием графа, сохранением/загрузкой графа и
-        остовного дерева в файл и пошаговой демонстрацией.</p>
-      <p><b>Вкладка в разработке</b> — будет реализована позже.</p>
-    </section>
+    <div class="layout">
+
+      <!-- Левая колонка: источник графа -->
+      <aside class="panel">
+        <h2>Граф</h2>
+
+        <label class="field">
+          <span>Заготовленная таблица</span>
+          <select id="mPresetSelect"></select>
+          <span class="fieldHint">Выбор пресета заполняет матрицу и строит граф на поле</span>
+        </label>
+
+        <div class="field">
+          <span>Сохранение и загрузка</span>
+          <div class="btnRow" style="margin-bottom:7px">
+            <button id="mSaveJsonBtn" class="btn mini" title="Сохранить граф в JSON-файл (с координатами и весами)">⬇ Граф (JSON)</button>
+            <button id="mSaveTreeJsonBtn" class="btn mini" title="Сохранить остовное дерево в JSON-файл (вершины, рёбра дерева, вес)">⬇ Дерево (JSON)</button>
+          </div>
+          <div class="btnRow" style="margin-bottom:7px">
+            <button id="mSaveAdjCsvBtn" class="btn mini" title="Скачать матрицу смежности графа в CSV">⬇ Смежность (CSV)</button>
+            <button id="mSaveTreeCsvBtn" class="btn mini" title="Скачать матрицу смежности остовного дерева в CSV">⬇ Дерево (CSV)</button>
+          </div>
+          <div class="btnRow">
+            <button id="mLoadFileBtn" class="btn mini">⬆ Загрузить из файла</button>
+            <input type="file" id="mFileInput" accept=".json,.csv,.txt" hidden>
+          </div>
+          <span class="fieldHint">JSON — сам граф или построенное остовное дерево (метка lab5-mst);
+            CSV/TXT — матрица смежности или инцидентности</span>
+        </div>
+
+        <div class="field">
+          <span>Матрица</span>
+          <select id="mMatrixType">
+            <option value="adj">Матрица смежности</option>
+            <option value="inc">Матрица инцидентности</option>
+          </select>
+          <div class="gridToolbar">
+            <button id="mGridAddVertex" class="btn mini" title="Добавить вершину: строку и столбец">＋ Вершина</button>
+            <button id="mGridDelVertex" class="btn mini" title="Удалить последнюю вершину">− Вершина</button>
+            <button id="mGridAddEdge" class="btn mini" title="Добавить столбец-ребро" hidden>＋ Ребро</button>
+            <button id="mGridDelEdge" class="btn mini" title="Удалить последний столбец-ребро" hidden>− Ребро</button>
+            <button id="mGridExpand" class="btn mini" title="Открыть таблицу в отдельном окне — крупно, без прокруток">⛶ Развернуть</button>
+          </div>
+          <div class="gridWrap" id="mGridHost"></div>
+          <span class="fieldHint" id="mMatrixFormatHint"></span>
+          <div class="btnRow" style="margin-top:7px">
+            <button id="mApplyMatrixBtn" class="btn primary">Применить матрицу</button>
+            <button id="mUndoMatrixBtn" class="btn mini" disabled title="Вернуть предыдущее состояние таблицы">↩ Отменить</button>
+          </div>
+        </div>
+
+        <div id="mMatrixErrorBox" class="errorBox" hidden></div>
+
+        <div class="btnRow" style="margin-top:10px">
+          <button id="mClearBtn" class="btn danger mini">✕ Очистить граф</button>
+        </div>
+      </aside>
+
+      <!-- Центр: канвас и воспроизведение -->
+      <section class="panel stageWrap">
+        <div id="mToast" class="toast"></div>
+
+        <div class="toolbar">
+          <div class="segmented" id="mModeSwitch">
+            <button class="seg active" data-mode="select" title="Выбирать элементы, перемещать вершины">✎ Выбор</button>
+            <button class="seg" data-mode="addNode" title="Щёлкнуть по полю — появится вершина">＋ Вершина</button>
+            <button class="seg" data-mode="addEdge" title="Щёлкнуть по первой вершине, затем по второй">＋ Ребро</button>
+          </div>
+          <button id="mUndoBtn" class="btn mini" disabled title="Отменить последнее действие с графом">↩ Отменить</button>
+          <div class="spacer"></div>
+          <div class="zoomCtl">
+            <button id="mZoomOutBtn" class="btn mini" title="Уменьшить">−</button>
+            <button id="mZoomInBtn" class="btn mini" title="Увеличить">＋</button>
+            <button id="mZoomResetBtn" class="btn mini" title="Вернуть масштаб 100% и исходное положение">Сбросить масштаб</button>
+          </div>
+          <div class="toolbarHint" id="mModeHint">Перетаскивай вершины мышью, <b>двойной щелчок</b> по полю — новая вершина</div>
+        </div>
+
+        <div id="mSelBar" class="selBar" hidden>
+          <div class="selTitle" id="mSelTitle">Выбрано:</div>
+          <label id="mSelNameField" hidden>Имя <input type="text" id="mSelName" maxlength="12"></label>
+          <label id="mSelWeightField" hidden>Вес <input type="number" id="mSelWeight" min="1" max="999" step="1"></label>
+          <button id="mSelDeleteBtn" class="btn danger">Удалить</button>
+          <button id="mSelCascadeBtn" class="btn danger" title="Удалить элемент вместе с «висящей» на нём частью графа">Удалить с потомками</button>
+          <div class="selHint" id="mSelHint"></div>
+        </div>
+
+        <div class="svgWrap">
+          <svg id="mCanvas" viewBox="0 0 1000 620" xmlns="http://www.w3.org/2000/svg">
+            <defs>
+              <pattern id="mgrid" width="40" height="40" patternUnits="userSpaceOnUse">
+                <path d="M 40 0 L 0 0 0 40" fill="none" stroke="#eef3f8" stroke-width="1"/>
+              </pattern>
+              <marker id="m-arrow-gray" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                <path d="M 0 0 L 10 5 L 0 10 z" fill="#a9b7c6"/>
+              </marker>
+              <marker id="m-arrow-teal" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                <path d="M 0 0 L 10 5 L 0 10 z" fill="#0d9488"/>
+              </marker>
+              <marker id="m-arrow-red" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                <path d="M 0 0 L 10 5 L 0 10 z" fill="#dc2626"/>
+              </marker>
+            </defs>
+            <rect x="0" y="0" width="1000" height="620" fill="url(#mgrid)"/>
+            <!-- mWorld — весь граф целиком: пан перетаскиванием фона и зум колесом двигают эту группу -->
+            <g id="mWorld">
+              <g id="mGEdges"></g>
+              <g id="mGPreview"></g>
+              <g id="mGNodes"></g>
+            </g>
+            <text id="mEmptyHint" class="emptyCanvasHint" x="500" y="300">Поле пусто — выбери пресет слева, загрузи файл или добавь вершины двойным щелчком</text>
+          </svg>
+        </div>
+
+        <div class="stageHead">
+          <div class="progressWrap"><div id="mProgressBar"></div></div>
+          <div id="mStepCounter" class="stepCounter">шаг 0 / 0</div>
+        </div>
+
+        <div class="playbackBar">
+          <button id="mPlayBtn" class="btn primary">▶ Запустить алгоритм</button>
+          <button id="mStepBtn" class="btn">Шаг ⏭</button>
+          <button id="mEndBtn" class="btn" title="Сразу показать последний шаг">⇥ В конец</button>
+          <button id="mBackBtn" class="btn" disabled>⏮ Назад</button>
+          <button id="mResetBtn" class="btn" disabled>↺ Сброс</button>
+          <label class="delayInline"><span>Задержка</span>
+            <input type="range" id="mDelayRange" min="200" max="1500" step="100" value="400">
+            <b id="mDelayVal">400</b>&nbsp;мс
+          </label>
+        </div>
+
+        <div id="mLegend" class="wLegend" hidden>
+          <span class="chip"><i style="background:#fff;border:2px solid #94a3b8"></i>Не в дереве</span>
+          <span class="chip"><i style="background:#fef3c7;border:2px solid #d97706"></i>На границе дерева</span>
+          <span class="chip"><i style="background:#0d9488;border:2px solid #0f766e"></i>Текущая</span>
+          <span class="chip"><i style="background:#e7f6ef;border:2px solid #059669"></i>В дереве</span>
+          <span class="chip"><i style="background:#0d9488;height:3px;border-radius:2px"></i>Ребро дерева</span>
+          <span class="chip"><i style="background:#d97706;height:3px;border-radius:2px"></i>Кандидат</span>
+          <span class="chip"><i style="background:#dc2626;height:3px;border-radius:2px"></i>Отброшено (цикл)</span>
+        </div>
+
+        <div id="mDescBox" class="descBox muted">
+          Выбери алгоритм справа и нажми «Запустить алгоритм» — покажу построение минимального
+          остовного дерева по шагам: какое ребро берём, почему оно дешевле остальных и как
+          растёт вес дерева. Алгоритм Прима растит дерево от вершины, Краскал — берёт рёбра
+          по возрастанию веса.
+        </div>
+
+        <div class="matrixCols">
+          <div class="matrixBlock">
+            <div class="blkHead">
+              <h3>Матрица смежности</h3>
+              <button id="mAdjExpand" class="btn mini" title="Открыть таблицу в отдельном окне — крупно">⛶ Развернуть</button>
+            </div>
+            <p class="mHint">Строка — «откуда», столбец — «куда»; 0 — ребра нет. Выбранная вершина подсвечена.</p>
+            <div class="tableWrap" id="mAdjTable"></div>
+          </div>
+          <div class="matrixBlock">
+            <div class="blkHead">
+              <h3>Остовное дерево: рёбра</h3>
+              <button id="mTreeExpand" class="btn mini" title="Открыть таблицу в отдельном окне — крупно">⛶ Развернуть</button>
+            </div>
+            <p class="mHint" id="mTreeHint">Рёбра, попавшие в дерево на текущем шаге, и их веса.</p>
+            <div class="tableWrap" id="mTreeTable"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Правая колонка: минимальное остовное дерево -->
+      <aside class="panel colRight">
+        <h2>Минимальное остовное дерево</h2>
+
+        <div class="field">
+          <span>Алгоритм</span>
+          <div class="segmented">
+            <button id="mAlgoPrim" class="seg active" title="Растим дерево от стартовой вершины: каждый шаг — самое дешёвое ребро из дерева наружу">Прима</button>
+            <button id="mAlgoKruskal" class="seg" title="Сортируем рёбра по весу и берём их по возрастанию, если нет цикла">Краскала</button>
+          </div>
+        </div>
+
+        <label class="field">
+          <span>Стартовая вершина</span>
+          <select id="mStartSelect"></select>
+          <span class="fieldHint" id="mStartHint">Для алгоритма Прима — вершина, с которой растёт дерево;
+            Краскалу стартовая вершина не нужна (он начинается с самых дешёвых рёбер)</span>
+        </label>
+
+        <p class="sub">
+          Минимальное остовное дерево соединяет <b>все вершины графа</b> и имеет наименьший
+          суммарный вес рёбер. Оба алгоритма жадные: Прим на каждом шаге берёт самое дешёвое
+          ребро «из дерева наружу», Краскал — самое дешёвое ребро графа, у которого концы в
+          разных компонентах (иначе вышел бы цикл). Итоговый вес у обоих одинаков.
+        </p>
+
+        <div class="stateRows">
+          <div class="stateRow">
+            <div class="stateLbl">В дереве</div>
+            <div class="stateVals" id="mStateInTree"><span class="none">—</span></div>
+          </div>
+          <div class="stateRow">
+            <div class="stateLbl">Рёбра дерева</div>
+            <div class="stateVals" id="mStateTreeEdges"><span class="none">—</span></div>
+          </div>
+          <div class="stateRow">
+            <div class="stateLbl">Кандидаты (по возрастанию веса)</div>
+            <div class="stateVals" id="mStateCands"><span class="none">—</span></div>
+          </div>
+          <div class="stateRow">
+            <div class="stateLbl">Отброшенные рёбра</div>
+            <div class="stateVals" id="mStateRejected"><span class="none">—</span></div>
+          </div>
+          <div class="stateRow">
+            <div class="stateLbl">Вес дерева</div>
+            <div class="stateVals"><span class="chip flowChip" id="mStateTotal">0</span></div>
+          </div>
+        </div>
+
+        <div class="blkHead">
+          <h3>Текст шагов</h3>
+          <button id="mStepDownBtn" class="btn mini" title="Прокрутить список к последнему шагу">Вниз</button>
+        </div>
+        <div id="mStepList" class="stepList">
+          <div class="stepEmpty">Шаги появятся после запуска алгоритма.</div>
+        </div>
+      </aside>
+    </div>
   </section>
 
   <!-- ============ Задание 4 (позже) ============ -->
@@ -497,9 +716,11 @@
     два режима удаления), матрицы смежности и инцидентности, сохранение/загрузка в файл,
     пошаговый обход взвешенного графа в ширину и в глубину. Задание 2: транспортная сеть с
     редактированием узлов и рёбер, сохранением/загрузкой в файл и пошаговым поиском максимального
-    потока (Эдмондс–Карп): остаточная сеть, узкие места путей и минимальный разрез. Матрицы,
-    проверки ввода и алгоритмы выполняются на сервере (ASP.NET Core, как в лабораторной №4),
-    браузер отвечает за отрисовку. Задания 3–4 будут добавлены позже.</p>
+    потока (Эдмондс–Карп): остаточная сеть, узкие места путей и минимальный разрез. Задание 3:
+    минимальное остовное дерево алгоритмами Прима и Краскала на том же редакторе графа,
+    сохранение/загрузка графа и остовного дерева в файл, пошаговая демонстрация с текстом шагов.
+    Матрицы, проверки ввода и алгоритмы выполняются на сервере (ASP.NET Core, как в лабораторной №4),
+    браузер отвечает за отрисовку. Задание 4 будет добавлено позже.</p>
 </footer>
 
 <!-- Отдельное окно для «Развернуть»: таблица открывается крупно, без прокруток страницы -->
@@ -516,5 +737,6 @@
 <script src="app.js"></script>
 <script src="graphtab.js"></script>
 <script src="flowtab.js"></script>
+<script src="msttab.js"></script>
 </body>
 </html>

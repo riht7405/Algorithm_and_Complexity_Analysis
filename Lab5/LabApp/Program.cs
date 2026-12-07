@@ -32,6 +32,8 @@ app.MapGraphEndpoints();
 
 app.MapNetworkEndpoints();
 
+app.MapMstEndpoints();
+
 app.Run();
 
 public partial class Program { }

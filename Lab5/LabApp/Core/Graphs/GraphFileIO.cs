@@ -82,8 +82,11 @@ public static class GraphFileIO
             if (root.ValueKind != JsonValueKind.Object)
                 return (false, ["Файл пуст или повреждён."], null);
 
-            if (!root.TryGetProperty("format", out var fmt) || fmt.GetString() != FormatLabel)
-                errors.Add("Это не файл графа лабораторной №5 (нет метки format: lab5-graph).");
+            // Метка «lab5-mst» — сохранённое остовное дерево задания 3: оно тоже читается как граф.
+            bool labelOk = root.TryGetProperty("format", out var fmt)
+                           && (fmt.GetString() == FormatLabel || fmt.GetString() == MstFileIO.FormatLabel);
+            if (!labelOk)
+                errors.Add("Это не файл графа или остовного дерева лабораторной №5 (нет метки format: lab5-graph / lab5-mst).");
             if (!root.TryGetProperty("nodes", out var nodesEl) || nodesEl.ValueKind != JsonValueKind.Array
                 || nodesEl.GetArrayLength() == 0)
                 errors.Add("В файле нет массива вершин nodes.");

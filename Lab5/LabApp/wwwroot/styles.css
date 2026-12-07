@@ -479,3 +479,16 @@ table.matrix tr.hlCut td { border-color: #f5d0a9; }
 
 /* Чип общего потока в правой панели */
 .chip.flowChip { background: var(--accent-soft); border-color: var(--accent-line); color: var(--accent-ink); font-weight: 700; }
+
+/* ============================================================
+   Задание 3: минимальное остовное дерево
+   ============================================================ */
+
+/* Рёбра-кандидаты: обычная линия, но янтарная метка веса — кандидатов видно сразу */
+.svgEdgeLabel.cand rect { stroke: var(--amber); }
+.svgEdgeLabel.rejected rect { stroke: var(--bad); }
+.svgEdgeLabel.rejected text { fill: var(--bad); }
+
+/* Итоговая строка таблицы «Остовное дерево: рёбра» */
+table.matrix tr.hlTotal { background: var(--accent-soft); }
+table.matrix tr.hlTotal td { border-color: var(--accent-line); font-weight: 700; color: var(--accent-ink); }
