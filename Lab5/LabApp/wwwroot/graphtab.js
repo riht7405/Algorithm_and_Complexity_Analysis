@@ -1206,6 +1206,33 @@ const GraphTab = (() => {
     chipRow(byId('stateOrder'), step.order, -1);
   }
 
+  /* Порядок добавления вершин: сервер хранит вершины в порядке добавления,
+     поэтому чипы показывают именно его; удаление вершины номера не пересчитывает. */
+  function renderAddOrder() {
+    const wrap = byId('stateAddOrder');
+    wrap.innerHTML = '';
+    if (!S.graph.nodes.length) {
+      const sp = document.createElement('span');
+      sp.className = 'none';
+      sp.textContent = '—';
+      wrap.appendChild(sp);
+      return;
+    }
+    S.graph.nodes.forEach((n, i) => {
+      const c = document.createElement('span');
+      c.className = 'chip';
+      c.textContent = n.name;
+      c.title = 'Вершина №' + (i + 1) + ' по порядку добавления';
+      wrap.appendChild(c);
+      if (i < S.graph.nodes.length - 1) {
+        const arr = document.createElement('span');
+        arr.className = 'none';
+        arr.textContent = '→';
+        wrap.appendChild(arr);
+      }
+    });
+  }
+
   /* ---------- Левая панель: пресеты, файлы, матрица ---------- */
 
   async function populatePresets() {
@@ -1306,6 +1333,7 @@ const GraphTab = (() => {
     renderCanvas();
     renderMatrices();
     updateStartSelect();
+    renderAddOrder();
     renderSessionUI();
   }
 

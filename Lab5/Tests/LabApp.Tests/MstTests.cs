@@ -133,17 +133,45 @@ public class MstTests
     }
 
     [Fact]
-    public void Prim_CandidatesAlwaysCrossTheCut()
+    public void Prim_CandidatesAlwaysTouchTheTree()
     {
         var (g, ids) = CityGraph();
         var steps = Mst.BuildPrimSteps(g, ids["A"]);
+        // «Ленивая» очередь: ребро попадает в кандидаты, когда один его конец входит в дерево,
+        // и лежит там до своего хода; устаревшее ребро (оба конца в дереве) отбрасывается
+        // отдельным шагом. Значит у каждого кандидата хотя бы один конец — в дереве.
         foreach (var s in steps.Where(s => s.Kind != "done"))
         {
             var inTree = new HashSet<int>(s.InTree);
             foreach (var e in s.Candidates.Select(id => g.EdgeById(id)!))
-                Assert.True(inTree.Contains(e.From) ^ inTree.Contains(e.To),
-                    "ребро-кандидат должно соединять дерево с остальной частью");
+                Assert.True(inTree.Contains(e.From) || inTree.Contains(e.To),
+                    "ребро-кандидат должно касаться дерева хотя бы одним концом");
         }
+    }
+
+    [Fact]
+    public void Prim_SkipsComeFromQueueInWeightOrder()
+    {
+        var (g, ids) = CityGraph();
+        var steps = Mst.BuildPrimSteps(g, ids["A"]);
+        Assert.Equal(10, steps.Count); // старт, 5 добавлений, 3 отказа, финиш
+        // Отбрасывается только то, что ещё шаг назад лежало в очереди кандидатов,
+        // а сам шаг-отказ ничего не меняет: ни вершин, ни рёбер, ни веса дерева.
+        for (int i = 1; i < steps.Count; i++)
+        {
+            var s = steps[i];
+            if (s.Kind != "skip") continue;
+            Assert.Contains(s.ActiveEdgeId!.Value, steps[i - 1].Candidates);
+            Assert.Equal(steps[i - 1].InTree, s.InTree);
+            Assert.Equal(steps[i - 1].TreeEdges, s.TreeEdges);
+            Assert.Equal(steps[i - 1].TotalWeight, s.TotalWeight);
+        }
+        // Жадный порядок строгий: дешёвое C—E (вес 4) добавляется в дерево раньше,
+        // чем из очереди достают и отбрасывают дорогое B—E (вес 7).
+        int idxCE = steps.FindIndex(s => s.Kind == "accept" && s.Text.Contains("C—E (вес 4)"));
+        int idxBE = steps.FindIndex(s => s.Kind == "skip" && s.Text.Contains("B—E (вес 7)"));
+        Assert.True(idxCE >= 0 && idxBE > idxCE,
+            "ребро веса 7 не может разбираться раньше ребра веса 4");
     }
 
     [Fact]

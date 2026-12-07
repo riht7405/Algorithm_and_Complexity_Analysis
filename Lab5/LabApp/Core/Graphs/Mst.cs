@@ -95,9 +95,12 @@ public static class Mst
 
     // ==================== Алгоритм Прима ====================
 
-    /// <summary>Алгоритм Прима: дерево растёт от стартовой вершины; на каждом шаге из рёбер,
-    /// соединяющих дерево с остальными вершинами, берётся самое дешёвое. Вершины, до которых
-    /// нельзя дойти, образуют отдельные компоненты — для каждой строится своё дерево (лес).</summary>
+    /// <summary>Алгоритм Прима: дерево растёт от стартовой вершины; кандидаты лежат в «ленивой»
+    /// очереди с приоритетом — на каждом шаге из неё извлекается самое дешёвое ребро (при равном
+    /// весе — раньше добавленное в граф). Если оба конца извлечённого ребра уже в дереве, ребро
+    /// отбрасывается отдельным шагом (дало бы цикл); иначе его конец пришивается к дереву, а его
+    /// рёбра попадают в очередь. Вершины, до которых нельзя дойти, образуют отдельные компоненты —
+    /// для каждой строится своё дерево (лес).</summary>
     public static List<MstStep> BuildPrimSteps(GraphState g, int startId)
     {
         if (g.Nodes.Count == 0)
@@ -121,38 +124,28 @@ public static class Mst
 
         void AddFrontierEdges(GraphNode node)
         {
-            foreach (var (nb, e) in UndirectedNeighbors(g, node.Id))
-            {
-                if (inTreeSet.Contains(nb.Id))
-                {
-                    // ребро соединяет две вершины дерева — оно дало бы цикл
-                    if (frontier.RemoveAll(f => f.Id == e.Id) > 0)
-                    {
-                        rejected.Add(e.Id);
-                        Snap("skip",
-                            $"Ребро {EdgeName(g, e)} (вес {e.W}) соединяет две вершины, уже стоящие в дереве, — " +
-                            "такое ребро дало бы цикл, для остовного дерева оно не годится. Исключаем его из кандидатов.",
-                            node.Id, e.Id, "skip");
-                    }
-                }
-                else if (frontier.All(f => f.Id != e.Id))
-                {
+            // «Ленивая» очередь кандидатов: в неё попадает каждое ребро вершины, которого
+            // там ещё нет, и лежит оно там до своего хода. Если позже второй конец ребра
+            // тоже окажется в дереве, ребро остаётся в очереди — его отбросит отдельный
+            // шаг (kind = "skip") строго в порядке веса, когда очередь до него дойдёт.
+            foreach (var (_, e) in UndirectedNeighbors(g, node.Id))
+                if (frontier.All(f => f.Id != e.Id))
                     frontier.Add(e);
-                }
-            }
         }
 
         void AddNodeToTree(int id, GraphEdge? viaEdge)
         {
             inTreeSet.Add(id);
             inTree.Add(id);
+            AddFrontierEdges(g.NodeById(id)!);
             if (viaEdge != null)
             {
                 tree.Add(viaEdge.Id);
+                // Ребро, которым вершина пришита к дереву, уже потрачено — даже если
+                // AddFrontierEdges снова положил его в очередь, оно обратно не возвращается.
                 frontier.RemoveAll(f => f.Id == viaEdge.Id);
                 total += viaEdge.W;
             }
-            AddFrontierEdges(g.NodeById(id)!);
         }
 
         AddNodeToTree(startId, null);
@@ -166,12 +159,16 @@ public static class Mst
             startId);
 
         int guard = 0;
-        while (inTree.Count < g.Nodes.Count)
+        // Цикл идёт, пока есть что разбирать: непокрытые вершины или нерассмотренные
+        // кандидаты. Когда вершины все в дереве, остаток очереди доопустошается шагами
+        // «skip» — каждое оставшееся ребро получает свой отказ «дало бы цикл».
+        while (inTree.Count < g.Nodes.Count || frontier.Count > 0)
         {
             if (++guard > 5000) break;
 
             if (frontier.Count == 0)
             {
+                if (inTree.Count >= g.Nodes.Count) break; // всё построено и разобрано
                 // Компонента покрыта — продолжаем с новой компоненты связности.
                 int z = g.Nodes.Select(n => n.Id).First(id => !inTreeSet.Contains(id));
                 phase++;
@@ -183,12 +180,25 @@ public static class Mst
                 continue;
             }
 
-            // Самое дешёвое ребро среди кандидатов (при равном весе — раньше добавленное в граф).
+            // Жадный выбор: извлекаем из очереди самое дешёвое ребро (при равном весе —
+            // раньше добавленное в граф) и разбираем его отдельным шагом трассировки.
             var best = SortedEdges(g).First(e => frontier.Contains(e));
             frontier.RemoveAll(f => f.Id == best.Id);
-            int u = inTreeSet.Contains(best.From) ? best.From : best.To;
-            int v = inTreeSet.Contains(best.From) ? best.To : best.From;
 
+            if (inTreeSet.Contains(best.From) && inTreeSet.Contains(best.To))
+            {
+                // Оба конца ребра уже в дереве — ребро «устарело»: оно дало бы цикл.
+                // Состав дерева на этом шаге не меняется, ребро помечается отброшенным.
+                rejected.Add(best.Id);
+                Snap("skip",
+                    $"Очередной кандидат — ребро {EdgeName(g, best)} (вес {best.W}): оба его конца уже стоят " +
+                    "в дереве, такое ребро дало бы цикл, для остовного дерева оно не годится. " +
+                    "Отбрасываем его (красный пунктир).",
+                    null, best.Id, "skip");
+                continue;
+            }
+
+            int v = inTreeSet.Contains(best.From) ? best.To : best.From;
             AddNodeToTree(v, best);
             Snap("accept",
                 $"Самое дешёвое ребро среди кандидатов — {EdgeName(g, best)} (вес {best.W}). " +

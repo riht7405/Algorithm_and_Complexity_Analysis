@@ -27,6 +27,9 @@ const App = {
   },
 
   toast(msg, bad) {
+    // Всплывающие уведомления сверху убраны: тост остался только для
+    // «Матрица не применена» — сигнала, что в таблице остались ошибки.
+    if (!String(msg || '').startsWith('Матрица не применена')) return;
     // Тост лежит внутри активной вкладки: у задания 1 и задания 2 он свой.
     const page = document.querySelector('.tabPage.active');
     const t = (page && page.querySelector('.toast')) || document.getElementById('toast');
