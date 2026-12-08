@@ -83,6 +83,7 @@ const SpTab = (() => {
     resetSession();
     saveState();
     renderAll();
+    setDirectedUI(S.graph.directed); // тип графа мог измениться (переключатель, матрица, отмена)
     syncGridFromGraph();
     if (!opts.silent) {
       let msg = view.message;
@@ -1308,6 +1309,7 @@ const SpTab = (() => {
       byId('spPresetSelect').value = fileName;
       byId('spMatrixType').value = view.type === 'inc' ? 'inc' : 'adj';
       resetSession(); // шаги старого графа больше не имеют смысла
+      setDirectedUI(S.graph.directed);
       updateMatrixHints();
       updateGridToolbar();
       App.hideMatrixErrors();
@@ -1318,6 +1320,22 @@ const SpTab = (() => {
     } catch (err) {
       App.toast(err.message, true);
     }
+  }
+
+  function setDirectedUI(d) {
+    byId('spDirUndirected').classList.toggle('active', !d);
+    byId('spDirDirected').classList.toggle('active', d);
+  }
+
+  async function setDirected(d) {
+    if (!S.graph || d === S.graph.directed) return;
+    try {
+      const view = await editReq({ graph: S.graph, op: 'setDirected', directed: d });
+      applyView(view, { silent: true }); // без всплывающего «граф стал ориентированным…»
+      // Тип графа изменился — путь мог стать другим или исчезнуть: пересчитываем поиск
+      // для тех же вершин «откуда» и «куда» (сессия уже сброшена сменой графа).
+      if (S.graph.nodes.length) await ensureSession();
+    } catch (err) { App.toast(err.message, true); }
   }
 
   function updateMatrixHints() {
@@ -1337,6 +1355,7 @@ const SpTab = (() => {
       const view = await App.api('/api/graphs/import', { fileName: fname, text });
       S.sel = null;
       byId('spMatrixType').value = view.type === 'inc' ? 'inc' : 'adj';
+      setDirectedUI(view.graph.directed);
       updateMatrixHints();
       updateGridToolbar();
       App.hideMatrixErrors();
@@ -1431,6 +1450,10 @@ const SpTab = (() => {
 
     // Канвас
     wireCanvas();
+
+    // Тип графа: неориентированный / ориентированный
+    byId('spDirUndirected').addEventListener('click', () => setDirected(false));
+    byId('spDirDirected').addEventListener('click', () => setDirected(true));
 
     // Пресеты
     byId('spPresetSelect').addEventListener('change', ev => { if (ev.target.value) loadPreset(ev.target.value); });
@@ -1566,6 +1589,7 @@ const SpTab = (() => {
         S.graph = view.graph;
         S.adj = view.adj;
         S.inc = view.inc;
+        setDirectedUI(S.graph.directed);
         renderAll();
         syncGridFromGraph();
         return;

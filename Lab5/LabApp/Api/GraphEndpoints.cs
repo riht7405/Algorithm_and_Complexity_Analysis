@@ -167,7 +167,8 @@ public static class GraphEndpoints
                     : Traversal.BuildBfsSteps(g, req.StartId);
                 var dtos = steps.Select((s, i) => new TraversalStepDto(
                         i, s.Kind, s.Text, s.CurId, s.ActiveEdgeId, s.EdgeKind,
-                        s.Agenda.ToList(), s.Visited.ToList(), s.Order.ToList(), s.TreeEdges.ToList()))
+                        s.Agenda.ToList(), s.Visited.ToList(), s.Order.ToList(), s.TreeEdges.ToList(),
+                        s.TreeWeight))
                     .ToList();
                 return Results.Ok(new TraversalResponse(dtos));
             }

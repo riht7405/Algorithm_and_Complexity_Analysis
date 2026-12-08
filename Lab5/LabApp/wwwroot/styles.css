@@ -451,14 +451,18 @@ table.gridEdit td.diag .cellNum { background: #f1f6f9; color: #b6c2cf; }
    Задание 2: транспортная сеть и максимальный поток
    ============================================================ */
 
-/* Исток и сток: постоянная окраска узлов (перекрывается состоянием шага —
-   .current / .frontier / .visited объявлены ниже и потому приоритетнее). */
-.svgNode.source circle.body { fill: #dbeafe; stroke: #2563eb; }
-.svgNode.sink circle.body { fill: #fae8ff; stroke: #a21caf; }
-.svgNode.current circle.body { fill: var(--accent); stroke: var(--accent-ink); }
-.svgNode.current text.lbl { fill: #fff; }
-.svgNode.frontier circle.body { fill: var(--amber-soft); stroke: var(--amber); }
-.svgNode.visited circle.body { fill: var(--good-soft); stroke: var(--good); }
+/* Исток и сток: постоянная окраска узлов. Состояния шага (.current / .frontier / .visited)
+   объявлены ниже и потому приоритетнее. Блок привязан к #nCanvas: эти состояния есть во
+   всех вкладках, и в остальных действует общий блок выше, где .current объявлена после
+   .visited — иначе у вершины, которая одновременно «текущая» и «зафиксированная» (так в
+   задании 4 бывает всегда), заливка бралась бы бледная от .visited, а буква оставалась
+   белой от .current и терялась на светлом фоне. */
+#nCanvas .svgNode.source circle.body { fill: #dbeafe; stroke: #2563eb; }
+#nCanvas .svgNode.sink circle.body { fill: #fae8ff; stroke: #a21caf; }
+#nCanvas .svgNode.frontier circle.body { fill: var(--amber-soft); stroke: var(--amber); }
+#nCanvas .svgNode.visited circle.body { fill: var(--good-soft); stroke: var(--good); }
+#nCanvas .svgNode.current circle.body { fill: var(--accent); stroke: var(--accent-ink); }
+#nCanvas .svgNode.current text.lbl { fill: #fff; }
 
 /* Значки «S» (исток) и «T» (сток) на узле — только на канвасе сети, чтобы не задеть бейджи порядка задания 1 */
 #nCanvas .svgNode circle.srcBadge { fill: #2563eb; stroke: #fff; stroke-width: 1.5; }

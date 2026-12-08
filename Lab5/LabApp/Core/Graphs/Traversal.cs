@@ -1,6 +1,7 @@
 namespace LabApp.Core.Graphs;
 
-/// <summary>Один шаг обхода: полный снимок состояния, поэтому «Назад» и переход по клику работают одинаково.</summary>
+/// <summary>Один шаг обхода: полный снимок состояния, поэтому «Назад» и переход по клику работают одинаково.
+/// TreeWeight — суммарный вес пройденных рёбер (рёбер дерева обхода) на момент шага.</summary>
 public sealed record TraversalStep(
     string Kind,
     string Text,
@@ -10,15 +11,20 @@ public sealed record TraversalStep(
     IReadOnlyList<int> Agenda,
     IReadOnlyList<int> Visited,
     IReadOnlyList<int> Order,
-    IReadOnlyList<int> TreeEdges);
+    IReadOnlyList<int> TreeEdges,
+    int TreeWeight = 0);
 
 /// <summary>
 /// Построение пошаговой трассировки обхода взвешенного графа в ширину (BFS)
 /// и в глубину (DFS). Каждый шаг содержит полный снимок состояния: очередь/стек,
-/// посещённые вершины, порядок обхода и рёбра дерева обхода.
+/// посещённые вершины, порядок обхода и рёбра дерева обхода. В итоговом шаге
+/// («done») указывается суммарный вес пройденных рёбер — тех, по которым обход
+/// перешёл в новую вершину; просмотренные-и-пропущенные рёбра в сумму не входят.
 /// </summary>
 public static class Traversal
 {
+    /// <summary>Суммарный вес рёбер дерева обхода: по каждому ид из списка берём вес ребра.</summary>
+    private static int TreeWeight(GraphState g, List<int> tree) => tree.Sum(id => g.EdgeById(id)?.W ?? 0);
     /// <summary>Обход в ширину: очередь, соседи рассматриваются в порядке вершин в графе.
     /// Если после обхода остались непосещённые вершины — обход продолжается с них (новая компонента).</summary>
     public static List<TraversalStep> BuildBfsSteps(GraphState g, int startId)
@@ -38,7 +44,7 @@ public static class Traversal
 
         void Snapshot(string kind, string text, int? curId = null, int? activeEdgeId = null, string? edgeKind = null) =>
             steps.Add(new TraversalStep(kind, text, curId, activeEdgeId, edgeKind,
-                queue.ToList(), visited.ToList(), order.ToList(), tree.ToList()));
+                queue.ToList(), visited.ToList(), order.ToList(), tree.ToList(), TreeWeight(g, tree)));
 
         void MarkVisited(int id)
         {
@@ -93,7 +99,10 @@ public static class Traversal
             }
         }
 
-        Snapshot("done", "Обход в ширину завершён. Порядок обхода: " + string.Join(" → ", order.Select(Name)) + ".");
+        Snapshot("done",
+            "Обход в ширину завершён. Порядок обхода: " + string.Join(" → ", order.Select(Name)) +
+            $". Пройдено рёбер: {tree.Count}, суммарный вес пройденных рёбер — {TreeWeight(g, tree)} " +
+            "(по ребру считаем каждый переход в новую вершину; просмотренные-и-пропущенные рёбра в сумму не входят).");
         return steps;
     }
 
@@ -116,7 +125,7 @@ public static class Traversal
 
         void Snapshot(string kind, string text, int? curId = null, int? activeEdgeId = null, string? edgeKind = null) =>
             steps.Add(new TraversalStep(kind, text, curId, activeEdgeId, edgeKind,
-                stack.ToList(), visited.ToList(), order.ToList(), tree.ToList()));
+                stack.ToList(), visited.ToList(), order.ToList(), tree.ToList(), TreeWeight(g, tree)));
 
         void Visit(int id, GraphEdge? viaEdge, string? fromName)
         {
@@ -177,7 +186,10 @@ public static class Traversal
             break;
         }
 
-        Snapshot("done", "Обход в глубину завершён. Порядок обхода: " + string.Join(" → ", order.Select(Name)) + ".");
+        Snapshot("done",
+            "Обход в глубину завершён. Порядок обхода: " + string.Join(" → ", order.Select(Name)) +
+            $". Пройдено рёбер: {tree.Count}, суммарный вес пройденных рёбер — {TreeWeight(g, tree)} " +
+            "(по ребру считаем каждый переход в новую вершину; просмотренные-и-пропущенные рёбра в сумму не входят).");
         return steps;
     }
 }

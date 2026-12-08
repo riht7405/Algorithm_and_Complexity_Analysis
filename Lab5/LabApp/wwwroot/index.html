@@ -735,6 +735,16 @@
         </div>
 
         <div class="field">
+          <span>Тип графа</span>
+          <div class="segmented">
+            <button id="spDirUndirected" class="seg active">Неориентированный</button>
+            <button id="spDirDirected" class="seg">Ориентированный</button>
+          </div>
+          <span class="fieldHint">В ориентированном графе путь идёт строго по стрелкам «от → к»;
+            встречные дуги A→B и B→A считаются разными</span>
+        </div>
+
+        <div class="field">
           <span>Матрица</span>
           <select id="spMatrixType">
             <option value="adj">Матрица смежности</option>

@@ -69,7 +69,8 @@ public sealed record GraphListDto(string FileName, string Title, long SizeBytes)
 public sealed record ExportedFileDto(string FileName, string Content, string Mime);
 public sealed record CascadePreviewDto(List<string> Names);
 
-/// <summary>Один шаг обхода: снимок состояния для визуализации.</summary>
+/// <summary>Один шаг обхода: снимок состояния для визуализации. TreeWeight — суммарный вес
+/// пройденных рёбер (рёбер дерева обхода) на момент шага; в итоговом шаге это ответ задачи.</summary>
 public sealed record TraversalStepDto(
     int Index,
     string Kind,
@@ -80,7 +81,8 @@ public sealed record TraversalStepDto(
     List<int> Agenda,
     List<int> Visited,
     List<int> Order,
-    List<int> TreeEdges);
+    List<int> TreeEdges,
+    int TreeWeight = 0);
 
 public sealed record TraversalResponse(List<TraversalStepDto> Steps);
 

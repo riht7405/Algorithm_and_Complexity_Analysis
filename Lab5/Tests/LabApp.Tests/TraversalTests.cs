@@ -65,6 +65,54 @@ public class TraversalTests
     }
 
     [Fact]
+    public void Bfs_DoneStep_ShowsTotalWeightOfTraversedEdges()
+    {
+        var (g, ids) = CityGraph();
+        var steps = Traversal.BuildBfsSteps(g, ids["A"]);
+        var final = steps[^1];
+        // Дерево обхода BFS: A–B (4) + A–C (2) + B–D (5) + B–E (7) + D–F (8) = 26
+        Assert.Equal(5, final.TreeEdges.Count);
+        Assert.Equal(26, final.TreeWeight);
+        Assert.Contains("Пройдено рёбер: 5", final.Text);
+        Assert.Contains("суммарный вес пройденных рёбер — 26", final.Text);
+    }
+
+    [Fact]
+    public void Bfs_TreeWeightGrowsWithEachTraversedEdge()
+    {
+        var (g, ids) = CityGraph();
+        var steps = Traversal.BuildBfsSteps(g, ids["A"]);
+        // после первого пройденного ребра A–B (4) вес 4, после A–C (2) — уже 6
+        var enqueueB = steps.First(s => s.Kind == "enqueue" && s.Text.Contains("B (ребро весом 4)"));
+        var enqueueC = steps.First(s => s.Kind == "enqueue" && s.Text.Contains("C (ребро весом 2)"));
+        Assert.Equal(4, enqueueB.TreeWeight);
+        Assert.Equal(6, enqueueC.TreeWeight);
+    }
+
+    [Fact]
+    public void Dfs_DoneStep_ShowsTotalWeightOfTraversedEdges()
+    {
+        var (g, ids) = CityGraph();
+        var steps = Traversal.BuildDfsSteps(g, ids["A"]);
+        var final = steps[^1];
+        // Дерево обхода DFS: A–B (4) + B–D (5) + D–E (3) + E–C (4) + E–F (6) = 22
+        Assert.Equal(5, final.TreeEdges.Count);
+        Assert.Equal(22, final.TreeWeight);
+        Assert.Contains("Пройдено рёбер: 5", final.Text);
+        Assert.Contains("суммарный вес пройденных рёбер — 22", final.Text);
+    }
+
+    [Fact]
+    public void Bfs_SingleNode_TotalWeightIsZero()
+    {
+        var g = new GraphState();
+        var a = g.AddNode("A", 100, 300).Id;
+        var steps = Traversal.BuildBfsSteps(g, a);
+        Assert.Equal(0, steps[^1].TreeWeight);
+        Assert.Contains("Пройдено рёбер: 0", steps[^1].Text);
+    }
+
+    [Fact]
     public void Dfs_HasPushAndPopSteps()
     {
         var (g, ids) = CityGraph();
