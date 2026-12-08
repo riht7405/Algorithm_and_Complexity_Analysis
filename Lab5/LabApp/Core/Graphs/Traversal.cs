@@ -101,8 +101,7 @@ public static class Traversal
 
         Snapshot("done",
             "Обход в ширину завершён. Порядок обхода: " + string.Join(" → ", order.Select(Name)) +
-            $". Пройдено рёбер: {tree.Count}, суммарный вес пройденных рёбер — {TreeWeight(g, tree)} " +
-            "(по ребру считаем каждый переход в новую вершину; просмотренные-и-пропущенные рёбра в сумму не входят).");
+            $". Пройдено рёбер: {tree.Count}, суммарный вес пройденных рёбер — {TreeWeight(g, tree)}.");
         return steps;
     }
 
@@ -188,8 +187,7 @@ public static class Traversal
 
         Snapshot("done",
             "Обход в глубину завершён. Порядок обхода: " + string.Join(" → ", order.Select(Name)) +
-            $". Пройдено рёбер: {tree.Count}, суммарный вес пройденных рёбер — {TreeWeight(g, tree)} " +
-            "(по ребру считаем каждый переход в новую вершину; просмотренные-и-пропущенные рёбра в сумму не входят).");
+            $". Пройдено рёбер: {tree.Count}, суммарный вес пройденных рёбер — {TreeWeight(g, tree)}.");
         return steps;
     }
 }

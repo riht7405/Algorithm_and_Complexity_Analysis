@@ -579,9 +579,10 @@ const SpTab = (() => {
 
       const line = svgEl('path', { class: 'line', d: geo.d });
       if (g.directed) {
-        // Ориентированный граф: путь идёт по стрелкам, направление важно
-        const marker = activeSkip ? 'red'
-          : (isPath ? 'amber' : (isTree || isActive ? 'teal' : 'gray'));
+        // Ориентированный граф: путь идёт по стрелкам, направление важно.
+        // Наконечник всегда цвета линии: серая линия «не улучшает» — серый наконечник,
+        // янтарное ребро пути — янтарный, бирюзовое дерево путей — бирюзовый.
+        const marker = isPath ? 'amber' : (isTree || isActive ? 'teal' : 'gray');
         line.setAttribute('marker-end', 'url(#sp-arrow-' + marker + ')');
       }
       grp.appendChild(line);
